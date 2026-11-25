@@ -1,6 +1,9 @@
 /* oxlint-disable jsx-a11y/prefer-tag-over-role -- modal card is a plain overlay; Escape and focus are owned by the window listener */
 import { useEffect, useRef } from "react";
 
+const buttonClass =
+  "h-8 rounded-md px-3 text-[13px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-900";
+
 interface PermissionDialogProps {
   folderName: string;
   onOpenSettings: () => void;
@@ -43,14 +46,14 @@ export function PermissionDialog({
           <button
             type="button"
             onClick={onDismiss}
-            className="h-8 px-3 text-[13px] text-neutral-400 hover:text-neutral-200"
+            className={`${buttonClass} text-neutral-400 hover:text-neutral-200`}
           >
             Not now
           </button>
           <button
             type="button"
             onClick={onRetry}
-            className="h-8 rounded-md border border-white/10 px-3 text-[13px] text-neutral-200 hover:bg-white/5"
+            className={`${buttonClass} border border-white/10 text-neutral-200 hover:bg-white/5`}
           >
             Try Again
           </button>
@@ -58,7 +61,7 @@ export function PermissionDialog({
             ref={primaryRef}
             type="button"
             onClick={onOpenSettings}
-            className="h-8 rounded-md bg-[#0a84ff] px-3 text-[13px] font-medium text-white hover:bg-[#0a84ff]/90"
+            className={`${buttonClass} bg-[#0a84ff] font-medium text-white hover:bg-[#0a84ff]/90`}
           >
             Open System Settings
           </button>
