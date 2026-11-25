@@ -1,0 +1,14 @@
+# yaml-language-server: $schema=https://lefthook.dev/schema.json
+
+pre-push:
+  parallel: true
+  jobs:
+    - name: check-types
+      run: bun run check-types
+      fail_text: "Type checking failed. Run `bun run check-types` to see the errors."
+    - name: lint
+      run: bun run lint
+      fail_text: "Lint failed. Run `bun run lint:fix` to apply safe fixes."
+    - name: fmt:check
+      run: bun run fmt:check
+      fail_text: "Formatting check failed. Run `bun run fmt` to format the code."
