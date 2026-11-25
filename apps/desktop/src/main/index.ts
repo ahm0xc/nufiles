@@ -1,8 +1,8 @@
 import { app, shell, BrowserWindow, ipcMain } from "electron";
 import { join } from "node:path";
 import { electronApp, optimizer, is } from "@electron-toolkit/utils";
-import { filesChannel } from "../shared/files";
-import { homeDirectory, readDirectory, renameEntry } from "./files";
+import { filesChannel, permissionsSettingsUrl } from "../shared/files";
+import { homeDirectory, listDirectory, renameEntry } from "./files";
 import icon from "../../resources/icon.png?asset";
 
 function createWindow(): void {
@@ -52,10 +52,11 @@ app.whenReady().then(() => {
   });
 
   ipcMain.handle(filesChannel.home, () => homeDirectory());
-  ipcMain.handle(filesChannel.list, (_event, path: string) => readDirectory(path));
+  ipcMain.handle(filesChannel.list, (_event, path: string) => listDirectory(path));
   ipcMain.handle(filesChannel.rename, (_event, path: string, newName: string) =>
     renameEntry(path, newName),
   );
+  ipcMain.handle(filesChannel.openPermissions, () => shell.openExternal(permissionsSettingsUrl));
 
   createWindow();
 

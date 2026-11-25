@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import type { DirectoryListing } from "../../shared/files";
+import type { DirectoryListing, ListResult } from "../../shared/files";
 import type { BrowserState } from "./fileBrowser";
 import { fileBrowserReducer, isDirectory, parentPath, selectedEntry } from "./fileBrowser";
 import { FileList } from "./fileList";
+import { PermissionDialog } from "./permissionDialog";
 
 const initialState: BrowserState = { phase: "loading", path: "" };
 
@@ -16,18 +17,8 @@ function messageOf(error: unknown): string {
   return message.replace(/^Error invoking remote method '[^']+':\s*(?:Error:\s*)?/, "");
 }
 
-function listErrorMessage(error: unknown): string {
-  const message = messageOf(error);
-
-  if (message.includes("ENOENT")) {
-    return "This folder no longer exists.";
-  }
-
-  if (message.includes("EACCES") || message.includes("EPERM")) {
-    return "You don't have permission to open this folder.";
-  }
-
-  return message;
+function folderNameOf(path: string): string {
+  return path.split("/").findLast((segment) => segment.length > 0) ?? path;
 }
 
 function displayPath(path: string, home: string | null): string {
@@ -56,27 +47,41 @@ function App(): React.JSX.Element {
   } | null>(null);
   const cancelRef = useRef(false);
   const committingRef = useRef(false);
+  const [permissionDismissed, setPermissionDismissed] = useState(false);
 
   const load = useCallback(async (path: string, select: string | null): Promise<void> => {
     const request = requestRef.current + 1;
     requestRef.current = request;
+    setPermissionDismissed(false);
     dispatch({ type: "load", path });
 
+    let result: ListResult;
+
     try {
-      const listing = await window.api.files.list(path);
-
-      if (request !== requestRef.current) {
-        return;
-      }
-
-      dispatch({ type: "loaded", listing, select });
+      result = await window.api.files.list(path);
     } catch (error) {
       if (request !== requestRef.current) {
         return;
       }
 
-      dispatch({ type: "failed", path, message: listErrorMessage(error) });
+      dispatch({
+        type: "failed",
+        path,
+        error: { code: "unknown", path, message: messageOf(error) },
+      });
+      return;
     }
+
+    if (request !== requestRef.current) {
+      return;
+    }
+
+    if (!result.ok) {
+      dispatch({ type: "failed", path, error: result.error });
+      return;
+    }
+
+    dispatch({ type: "loaded", listing: result.listing, select });
   }, []);
 
   const cancelRename = useCallback((): void => {
@@ -123,6 +128,8 @@ function App(): React.JSX.Element {
     let active = true;
 
     async function start(): Promise<void> {
+      setPermissionDismissed(false);
+
       try {
         const directory = await window.api.files.home();
 
@@ -137,7 +144,11 @@ function App(): React.JSX.Element {
           return;
         }
 
-        dispatch({ type: "failed", path: "", message: messageOf(error) });
+        dispatch({
+          type: "failed",
+          path: "",
+          error: { code: "unknown", path: "", message: messageOf(error) },
+        });
       }
     }
 
@@ -148,8 +159,21 @@ function App(): React.JSX.Element {
     };
   }, [load]);
 
+  const permissionError =
+    state.phase === "error" && state.error.code === "permission-denied" ? state.error : null;
+  const showPermissionDialog = permissionError !== null && !permissionDismissed;
+
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent): void {
+      if (showPermissionDialog) {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          setPermissionDismissed(true);
+        }
+
+        return;
+      }
+
       if (state.phase === "renaming") {
         if (event.key === "Escape" && !(event.target instanceof HTMLInputElement)) {
           event.preventDefault();
@@ -228,7 +252,7 @@ function App(): React.JSX.Element {
     return () => {
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [state, load, cancelRename]);
+  }, [state, load, cancelRename, showPermissionDialog]);
 
   const displayedListing =
     state.phase === "browsing" || state.phase === "renaming"
@@ -250,7 +274,7 @@ function App(): React.JSX.Element {
     state.phase === "browsing" || state.phase === "renaming" ? state.listing.path : state.path;
 
   const barError =
-    state.phase === "error" ? state.message : state.phase === "renaming" ? state.error : null;
+    state.phase === "error" ? state.error.message : state.phase === "renaming" ? state.error : null;
 
   return (
     <div className="flex h-full flex-col bg-neutral-950 text-neutral-100">
@@ -281,6 +305,15 @@ function App(): React.JSX.Element {
           {state.phase === "loading" ? "Loading..." : null}
         </div>
       )}
+
+      {showPermissionDialog && permissionError ? (
+        <PermissionDialog
+          folderName={folderNameOf(permissionError.path)}
+          onOpenSettings={() => void window.api.files.openPermissionSettings()}
+          onRetry={() => void load(permissionError.path, null)}
+          onDismiss={() => setPermissionDismissed(true)}
+        />
+      ) : null}
     </div>
   );
 }

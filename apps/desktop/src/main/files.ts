@@ -2,7 +2,7 @@ import { promises as fs } from "node:fs";
 import type { Dirent, Stats } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import type { DirectoryListing, FileEntry } from "../shared/files";
+import type { DirectoryListing, FileEntry, ListResult } from "../shared/files";
 
 export function homeDirectory(): string {
   return homedir();
@@ -62,6 +62,41 @@ export async function readDirectory(path: string): Promise<DirectoryListing> {
       .filter((entry): entry is FileEntry => entry !== null)
       .toSorted(compareEntries),
   };
+}
+
+export async function listDirectory(path: string): Promise<ListResult> {
+  try {
+    return { ok: true, listing: await readDirectory(path) };
+  } catch (error) {
+    const code = error instanceof Error ? (error as NodeJS.ErrnoException).code : undefined;
+
+    if (code === "EPERM" || code === "EACCES") {
+      return {
+        ok: false,
+        error: {
+          code: "permission-denied",
+          path,
+          message: "You don't have permission to open this folder.",
+        },
+      };
+    }
+
+    if (code === "ENOENT") {
+      return {
+        ok: false,
+        error: { code: "not-found", path, message: "This folder no longer exists." },
+      };
+    }
+
+    return {
+      ok: false,
+      error: {
+        code: "unknown",
+        path,
+        message: error instanceof Error ? error.message : String(error),
+      },
+    };
+  }
 }
 
 async function exists(path: string): Promise<boolean> {

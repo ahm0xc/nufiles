@@ -21,8 +21,10 @@ nsis:
 mac:
   entitlementsInherit: build/entitlements.mac.plist
   extendInfo:
-    - NSDocumentsFolderUsageDescription: Application requests access to the user's Documents folder.
-    - NSDownloadsFolderUsageDescription: Application requests access to the user's Downloads folder.
+    NSDesktopFolderUsageDescription: NuFiles needs access to your Desktop folder to browse it.
+    NSDocumentsFolderUsageDescription: NuFiles needs access to your Documents folder to browse it.
+    NSDownloadsFolderUsageDescription: NuFiles needs access to your Downloads folder to browse it.
+    NSRemovableVolumesUsageDescription: NuFiles needs access to removable volumes to browse them.
   notarize: false
 dmg:
   artifactName: ${name}-${version}.${ext}

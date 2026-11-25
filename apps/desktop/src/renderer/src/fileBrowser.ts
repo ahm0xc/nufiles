@@ -1,8 +1,8 @@
-import type { DirectoryListing, FileEntry } from "../../shared/files";
+import type { DirectoryListing, FileEntry, ListFailure } from "../../shared/files";
 
 export type BrowserState =
   | { phase: "loading"; path: string }
-  | { phase: "error"; path: string; message: string }
+  | { phase: "error"; path: string; error: ListFailure }
   | { phase: "browsing"; listing: DirectoryListing; selectedPath: string | null }
   | {
       phase: "renaming";
@@ -15,7 +15,7 @@ export type BrowserState =
 export type BrowserAction =
   | { type: "load"; path: string }
   | { type: "loaded"; listing: DirectoryListing; select: string | null }
-  | { type: "failed"; path: string; message: string }
+  | { type: "failed"; path: string; error: ListFailure }
   | { type: "select"; delta: number; path?: string }
   | { type: "startRename" }
   | { type: "draft"; value: string }
@@ -76,7 +76,7 @@ export function fileBrowserReducer(state: BrowserState, action: BrowserAction): 
     }
 
     case "failed":
-      return { phase: "error", path: action.path, message: action.message };
+      return { phase: "error", path: action.path, error: action.error };
 
     case "select": {
       if (state.phase !== "browsing") {
