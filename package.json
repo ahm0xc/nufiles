@@ -7,10 +7,13 @@
     "dev": "bun run --filter '*' dev",
     "build": "bun run --filter '*' build",
     "check-types": "bun run --filter '*' check-types",
+    "lint": "oxlint",
+    "lint:fix": "oxlint --fix",
     "test": "bun test"
   },
   "devDependencies": {
     "@types/bun": "latest",
+    "oxlint": "^1.95.0",
     "typescript": "latest"
   }
 }
