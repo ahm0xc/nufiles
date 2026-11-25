@@ -19,6 +19,7 @@
     "typescript/no-explicit-any": "warn",
     "typescript/consistent-type-imports": "warn",
     "unicorn/prefer-node-protocol": "error",
+    "unicorn/filename-case": ["error", { "case": "camelCase" }],
     "import/no-duplicates": "error",
     "import/no-cycle": "error",
     "promise/no-return-wrap": "error"
