@@ -278,17 +278,6 @@ function App(): React.JSX.Element {
 
   return (
     <div className="flex h-full flex-col bg-neutral-950 text-neutral-100">
-      <div className="flex h-9 shrink-0 items-center gap-3 border-b border-white/5 px-4 font-mono text-[11px] text-neutral-400">
-        {barError ? (
-          <span className="min-w-0 flex-1 truncate text-red-400">{barError}</span>
-        ) : (
-          <span dir="rtl" title={barPath} className="min-w-0 flex-1 truncate text-left">
-            <span dir="ltr">{displayPath(barPath, home)}</span>
-          </span>
-        )}
-        {state.phase === "loading" && <span className="shrink-0 text-neutral-500">Loading...</span>}
-      </div>
-
       {displayedListing ? (
         <FileList
           listing={displayedListing}
@@ -305,6 +294,17 @@ function App(): React.JSX.Element {
           {state.phase === "loading" ? "Loading..." : null}
         </div>
       )}
+
+      <div className="flex h-9 shrink-0 items-center gap-3 border-t border-white/5 px-4 font-mono text-[11px] text-neutral-400">
+        {barError ? (
+          <span className="min-w-0 flex-1 truncate text-red-400">{barError}</span>
+        ) : (
+          <span dir="rtl" title={barPath} className="min-w-0 flex-1 truncate text-left">
+            <span dir="ltr">{displayPath(barPath, home)}</span>
+          </span>
+        )}
+        {state.phase === "loading" && <span className="shrink-0 text-neutral-500">Loading...</span>}
+      </div>
 
       {showPermissionDialog && permissionError ? (
         <PermissionDialog
