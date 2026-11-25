@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type { DirectoryListing, ListResult } from "../../shared/files";
 import type { BrowserState } from "./fileBrowser";
-import { fileBrowserReducer, isDirectory, parentPath, selectedEntry } from "./fileBrowser";
+import {
+  fileBrowserReducer,
+  isDirectory,
+  PARENT_ROW_PATH,
+  parentPath,
+  selectedEntry,
+  showsParentRow,
+} from "./fileBrowser";
 import { FileList } from "./fileList";
 import { PermissionDialog } from "./permissionDialog";
 
@@ -124,6 +131,27 @@ function App(): React.JSX.Element {
     [state, load],
   );
 
+  const goUp = useCallback((): void => {
+    if (state.phase === "browsing") {
+      const parent = parentPath(state.listing.path);
+
+      if (parent !== state.listing.path) {
+        setRetained({ listing: state.listing, selectedPath: state.selectedPath });
+        void load(parent, state.listing.path);
+      }
+
+      return;
+    }
+
+    if (state.phase === "error") {
+      const parent = parentPath(state.path);
+
+      if (parent !== state.path) {
+        void load(parent, state.path);
+      }
+    }
+  }, [state, load]);
+
   useEffect(() => {
     let active = true;
 
@@ -189,12 +217,8 @@ function App(): React.JSX.Element {
 
       if (state.phase === "error") {
         if (event.key === "ArrowLeft") {
-          const parent = parentPath(state.path);
           event.preventDefault();
-
-          if (parent !== state.path) {
-            void load(parent, state.path);
-          }
+          goUp();
         }
 
         return;
@@ -205,41 +229,52 @@ function App(): React.JSX.Element {
       }
 
       const selected = selectedEntry(state);
+      const showParent = showsParentRow(state.listing.path, home);
 
       switch (event.key) {
-        case "ArrowDown":
-          event.preventDefault();
-          dispatch({ type: "select", delta: 1 });
-          break;
-
         case "ArrowUp":
+        case "ArrowDown": {
           event.preventDefault();
-          dispatch({ type: "select", delta: -1 });
+          const delta = event.key === "ArrowDown" ? 1 : -1;
+
+          if (!showParent) {
+            dispatch({ type: "select", delta });
+            break;
+          }
+
+          const paths = [PARENT_ROW_PATH, ...state.listing.entries.map((entry) => entry.path)];
+          const current = paths.indexOf(state.selectedPath ?? PARENT_ROW_PATH);
+          const next = Math.min(Math.max(current + delta, 0), paths.length - 1);
+
+          dispatch({ type: "select", delta: 0, path: paths[next] });
           break;
+        }
 
         case "ArrowRight":
-          if (selected && isDirectory(selected)) {
+          if (state.selectedPath === PARENT_ROW_PATH) {
+            event.preventDefault();
+            goUp();
+          } else if (selected && isDirectory(selected)) {
             event.preventDefault();
             setRetained({ listing: state.listing, selectedPath: selected.path });
             void load(selected.path, null);
           }
           break;
 
-        case "ArrowLeft": {
-          const parent = parentPath(state.listing.path);
+        case "ArrowLeft":
           event.preventDefault();
-
-          if (parent !== state.listing.path) {
-            setRetained({ listing: state.listing, selectedPath: state.selectedPath });
-            void load(parent, state.listing.path);
-          }
+          goUp();
           break;
-        }
 
         case "Enter":
           event.preventDefault();
-          cancelRef.current = false;
-          dispatch({ type: "startRename" });
+
+          if (state.selectedPath === PARENT_ROW_PATH) {
+            goUp();
+          } else {
+            cancelRef.current = false;
+            dispatch({ type: "startRename" });
+          }
           break;
 
         default:
@@ -252,7 +287,7 @@ function App(): React.JSX.Element {
     return () => {
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [state, load, cancelRename, showPermissionDialog]);
+  }, [state, load, cancelRename, showPermissionDialog, goUp, home]);
 
   const displayedListing =
     state.phase === "browsing" || state.phase === "renaming"
@@ -270,6 +305,8 @@ function App(): React.JSX.Element {
 
   const renaming = state.phase === "renaming" ? { entry: state.entry, draft: state.draft } : null;
 
+  const showParent = displayedListing !== null && showsParentRow(displayedListing.path, home);
+
   const barPath =
     state.phase === "browsing" || state.phase === "renaming" ? state.listing.path : state.path;
 
@@ -284,7 +321,9 @@ function App(): React.JSX.Element {
           selectedPath={displayedSelection}
           renaming={renaming}
           dimmed={state.phase === "loading"}
+          showParent={showParent}
           onSelect={(path) => dispatch({ type: "select", delta: 0, path })}
+          onOpenParent={goUp}
           onDraft={(value) => dispatch({ type: "draft", value })}
           onCommit={(value) => void commitRename(value)}
           onCancel={cancelRename}

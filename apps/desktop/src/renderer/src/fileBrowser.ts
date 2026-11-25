@@ -50,11 +50,21 @@ export function isDirectory(entry: FileEntry): boolean {
   return entry.kind === "directory";
 }
 
+export const PARENT_ROW_PATH = "..";
+
 export function parentPath(path: string): string {
   const trimmed = path.replace(/\/+$/, "");
   const index = trimmed.lastIndexOf("/");
 
   return index <= 0 ? "/" : trimmed.slice(0, index);
+}
+
+export function showsParentRow(path: string, home: string | null): boolean {
+  if (home === null || path === home) {
+    return false;
+  }
+
+  return parentPath(path) !== path;
 }
 
 export function fileBrowserReducer(state: BrowserState, action: BrowserAction): BrowserState {
@@ -85,14 +95,15 @@ export function fileBrowserReducer(state: BrowserState, action: BrowserAction): 
 
       const { entries } = state.listing;
 
-      if (entries.length === 0) {
-        return state;
+      if (action.path !== undefined) {
+        const exists =
+          action.path === PARENT_ROW_PATH || entries.some((entry) => entry.path === action.path);
+
+        return exists ? { ...state, selectedPath: action.path } : state;
       }
 
-      if (action.path !== undefined) {
-        return entries.some((entry) => entry.path === action.path)
-          ? { ...state, selectedPath: action.path }
-          : state;
+      if (entries.length === 0) {
+        return state;
       }
 
       const current = entries.findIndex((entry) => entry.path === state.selectedPath);

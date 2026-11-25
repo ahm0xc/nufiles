@@ -1,8 +1,9 @@
 /* oxlint-disable jsx-a11y/prefer-tag-over-role, jsx-a11y/interactive-supports-focus, jsx-a11y/click-events-have-key-events -- keyboard-driven listbox; focus stays on the document */
 import { useEffect, useRef } from "react";
 import type { DirectoryListing, FileEntry } from "../../shared/files";
+import { PARENT_ROW_PATH } from "./fileBrowser";
 import { formatModified, formatSize, kindLabel, renameSelectionEnd } from "./lib/format";
-import { fileIconUrl } from "./lib/fileIcons";
+import { fileIconUrl, folderIconUrl } from "./lib/fileIcons";
 
 const rowGrid = "grid grid-cols-[minmax(0,1fr)_6rem_11rem_7rem] items-center gap-3 px-4";
 
@@ -64,6 +65,41 @@ function ListHeader(): React.JSX.Element {
         <span className="text-right">Size</span>
         <span>Date Modified</span>
         <span>Kind</span>
+      </div>
+    </div>
+  );
+}
+
+interface ParentRowProps {
+  selected: boolean;
+  onOpen: () => void;
+}
+
+function ParentRow({ selected, onOpen }: ParentRowProps): React.JSX.Element {
+  const secondary = selected ? "text-white/80" : "text-neutral-400";
+  const surface = selected ? "bg-[#0a84ff] text-white" : "hover:bg-white/5";
+
+  return (
+    <div className="px-1.5">
+      <div
+        role="option"
+        aria-selected={selected}
+        onClick={onOpen}
+        className={`${rowGrid} h-7 cursor-default rounded-md text-[13px] ${surface}`}
+      >
+        <div className="flex min-w-0 items-center gap-2">
+          <img
+            src={folderIconUrl}
+            alt=""
+            aria-hidden="true"
+            draggable={false}
+            className="size-4 shrink-0"
+          />
+          <span className="block min-w-0 truncate">..</span>
+        </div>
+        <span className={`text-right tabular-nums ${secondary}`}>--</span>
+        <span className={secondary} />
+        <span className={`truncate ${secondary}`}>Folder</span>
       </div>
     </div>
   );
@@ -140,7 +176,9 @@ interface FileListProps {
   selectedPath: string | null;
   renaming: { entry: FileEntry; draft: string } | null;
   dimmed: boolean;
+  showParent: boolean;
   onSelect: (path: string) => void;
+  onOpenParent: () => void;
   onDraft: (value: string) => void;
   onCommit: (value: string) => void;
   onCancel: () => void;
@@ -151,7 +189,9 @@ export function FileList({
   selectedPath,
   renaming,
   dimmed,
+  showParent,
   onSelect,
+  onOpenParent,
   onDraft,
   onCommit,
   onCancel,
@@ -166,7 +206,9 @@ export function FileList({
     selectedRef.current?.scrollIntoView({ block: "nearest" });
   }, [selectedPath]);
 
-  if (listing.entries.length === 0) {
+  const empty = listing.entries.length === 0;
+
+  if (empty && !showParent) {
     return (
       <div className="flex min-h-0 flex-1 flex-col">
         <ListHeader />
@@ -177,14 +219,21 @@ export function FileList({
     );
   }
 
+  const parentSelected = selectedPath === PARENT_ROW_PATH;
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <ListHeader />
       <div
         role="listbox"
         aria-label="Files"
-        className={`flex-1 overflow-y-auto py-1 ${dimmed ? "pointer-events-none opacity-60" : ""}`}
+        className={`${empty ? "shrink-0" : "flex-1"} overflow-y-auto py-1 ${dimmed ? "pointer-events-none opacity-60" : ""}`}
       >
+        {showParent ? (
+          <div ref={parentSelected ? selectedRef : null}>
+            <ParentRow selected={parentSelected} onOpen={onOpenParent} />
+          </div>
+        ) : null}
         {listing.entries.map((entry) => {
           const active = entry.path === (renaming?.entry.path ?? selectedPath);
 
@@ -203,6 +252,11 @@ export function FileList({
           );
         })}
       </div>
+      {empty ? (
+        <div className="flex flex-1 items-center justify-center text-[13px] text-neutral-500">
+          This folder is empty
+        </div>
+      ) : null}
     </div>
   );
 }
