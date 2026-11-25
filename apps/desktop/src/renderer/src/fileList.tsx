@@ -50,7 +50,7 @@ function RenameField({
           onCancel();
         }
       }}
-      className="w-full select-text rounded bg-transparent px-1 text-[13px] text-white outline-none ring-1 ring-[#0a84ff]"
+      className="max-w-full min-w-[6ch] select-text rounded bg-transparent px-1 text-[13px] text-white outline-none ring-1 ring-[#0a84ff] [field-sizing:content]"
     />
   );
 }

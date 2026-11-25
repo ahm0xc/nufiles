@@ -47,19 +47,19 @@ export function formatSize(sizeBytes: number | null): string {
   }
 
   if (sizeBytes < 1000) {
-    return `${sizeBytes} bytes`;
+    return `${sizeBytes} ${sizeBytes === 1 ? "byte" : "bytes"}`;
   }
 
   let value = sizeBytes / 1000;
   let unit = 0;
 
-  while (value >= 1000 && unit < sizeUnits.length - 1) {
+  while (unit < sizeUnits.length - 1 && Math.round(Math.round(value * 10) / 10) >= 1000) {
     value /= 1000;
     unit += 1;
   }
 
   const rounded = Math.round(value * 10) / 10;
-  const amount = rounded < 10 ? rounded.toFixed(1) : String(Math.round(value));
+  const amount = rounded < 10 ? String(rounded) : String(Math.round(rounded));
 
   return `${amount} ${sizeUnits[unit]}`;
 }
