@@ -1,8 +1,16 @@
-import { contextBridge } from "electron";
+import { contextBridge, ipcRenderer } from "electron";
 import { electronAPI } from "@electron-toolkit/preload";
+import { filesChannel } from "../shared/files";
+import type { FilesApi } from "../shared/files";
+
+const files: FilesApi = {
+  home: () => ipcRenderer.invoke(filesChannel.home),
+  list: (path) => ipcRenderer.invoke(filesChannel.list, path),
+  rename: (path, newName) => ipcRenderer.invoke(filesChannel.rename, path, newName),
+};
 
 // Custom APIs for renderer
-const api = {};
+const api = { files };
 
 // Use `contextBridge` APIs to expose Electron APIs to
 // renderer only if context isolation is enabled, otherwise
