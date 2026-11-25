@@ -1,18 +1,24 @@
 {
   "name": "nufiles",
   "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
   "type": "module",
-  "workspaces": ["apps/*", "packages/*"],
   "scripts": {
     "dev": "bun run --filter '*' dev",
     "build": "bun run --filter '*' build",
     "check-types": "bun run --filter '*' check-types",
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
+    "fmt": "oxfmt",
+    "fmt:check": "oxfmt --check",
     "test": "bun test"
   },
   "devDependencies": {
     "@types/bun": "latest",
+    "oxfmt": "^0.80.0",
     "oxlint": "^1.95.0",
     "typescript": "latest"
   }
