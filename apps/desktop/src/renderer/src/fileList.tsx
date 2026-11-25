@@ -1,0 +1,198 @@
+/* oxlint-disable jsx-a11y/prefer-tag-over-role, jsx-a11y/interactive-supports-focus, jsx-a11y/click-events-have-key-events -- keyboard-driven listbox; focus stays on the document */
+import { useEffect, useRef } from "react";
+import type { DirectoryListing, FileEntry } from "../../shared/files";
+import { formatModified, formatSize, kindLabel, renameSelectionEnd } from "./lib/format";
+
+const rowGrid = "grid grid-cols-[minmax(0,1fr)_6rem_11rem_7rem] items-center gap-3 px-4";
+
+interface RenameFieldProps {
+  entry: FileEntry;
+  draft: string;
+  onDraft: (value: string) => void;
+  onCommit: (value: string) => void;
+  onCancel: () => void;
+}
+
+function RenameField({
+  entry,
+  draft,
+  onDraft,
+  onCommit,
+  onCancel,
+}: RenameFieldProps): React.JSX.Element {
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const input = inputRef.current;
+
+    if (!input) {
+      return;
+    }
+
+    input.focus();
+    input.setSelectionRange(0, renameSelectionEnd(entry.name, entry.kind));
+  }, [entry]);
+
+  return (
+    <input
+      ref={inputRef}
+      value={draft}
+      autoComplete="off"
+      spellCheck={false}
+      onChange={(event) => onDraft(event.target.value)}
+      onBlur={() => onCommit(draft)}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          onCommit(draft);
+        } else if (event.key === "Escape") {
+          event.preventDefault();
+          onCancel();
+        }
+      }}
+      className="w-full select-text rounded bg-transparent px-1 text-[13px] text-white outline-none ring-1 ring-[#0a84ff]"
+    />
+  );
+}
+
+function ListHeader(): React.JSX.Element {
+  return (
+    <div className="shrink-0 border-b border-white/5 px-1.5">
+      <div className={`${rowGrid} h-7 text-[11px] tracking-wider text-neutral-500 uppercase`}>
+        <span>Name</span>
+        <span className="text-right">Size</span>
+        <span>Date Modified</span>
+        <span>Kind</span>
+      </div>
+    </div>
+  );
+}
+
+interface FileRowProps {
+  entry: FileEntry;
+  selected: boolean;
+  renaming: { draft: string } | null;
+  onSelect: (path: string) => void;
+  onDraft: (value: string) => void;
+  onCommit: (value: string) => void;
+  onCancel: () => void;
+}
+
+function FileRow({
+  entry,
+  selected,
+  renaming,
+  onSelect,
+  onDraft,
+  onCommit,
+  onCancel,
+}: FileRowProps): React.JSX.Element {
+  const secondary = selected ? "text-white/80" : "text-neutral-400";
+  const surface = renaming
+    ? "bg-white/10"
+    : selected
+      ? "bg-[#0a84ff] text-white"
+      : "hover:bg-white/5";
+
+  return (
+    <div className="px-1.5">
+      <div
+        role="option"
+        aria-selected={selected}
+        onClick={() => onSelect(entry.path)}
+        className={`${rowGrid} h-7 cursor-default rounded-md text-[13px] ${surface}`}
+      >
+        <div className="min-w-0">
+          {renaming ? (
+            <RenameField
+              entry={entry}
+              draft={renaming.draft}
+              onDraft={onDraft}
+              onCommit={onCommit}
+              onCancel={onCancel}
+            />
+          ) : (
+            <span className="block truncate">{entry.name}</span>
+          )}
+        </div>
+        <span className={`text-right tabular-nums ${secondary}`}>
+          {formatSize(entry.sizeBytes)}
+        </span>
+        <span className={`truncate ${secondary}`}>{formatModified(entry.modifiedAtMs)}</span>
+        <span className={`truncate ${secondary}`}>{kindLabel(entry)}</span>
+      </div>
+    </div>
+  );
+}
+
+interface FileListProps {
+  listing: DirectoryListing;
+  selectedPath: string | null;
+  renaming: { entry: FileEntry; draft: string } | null;
+  dimmed: boolean;
+  onSelect: (path: string) => void;
+  onDraft: (value: string) => void;
+  onCommit: (value: string) => void;
+  onCancel: () => void;
+}
+
+export function FileList({
+  listing,
+  selectedPath,
+  renaming,
+  dimmed,
+  onSelect,
+  onDraft,
+  onCommit,
+  onCancel,
+}: FileListProps): React.JSX.Element {
+  const selectedRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (selectedPath === null) {
+      return;
+    }
+
+    selectedRef.current?.scrollIntoView({ block: "nearest" });
+  }, [selectedPath]);
+
+  if (listing.entries.length === 0) {
+    return (
+      <div className="flex min-h-0 flex-1 flex-col">
+        <ListHeader />
+        <div className="flex flex-1 items-center justify-center text-[13px] text-neutral-500">
+          This folder is empty
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <ListHeader />
+      <div
+        role="listbox"
+        aria-label="Files"
+        className={`flex-1 overflow-y-auto py-1 ${dimmed ? "pointer-events-none opacity-60" : ""}`}
+      >
+        {listing.entries.map((entry) => {
+          const active = entry.path === (renaming?.entry.path ?? selectedPath);
+
+          return (
+            <div key={entry.path} ref={active ? selectedRef : null}>
+              <FileRow
+                entry={entry}
+                selected={active}
+                renaming={renaming?.entry.path === entry.path ? renaming : null}
+                onSelect={onSelect}
+                onDraft={onDraft}
+                onCommit={onCommit}
+                onCancel={onCancel}
+              />
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
