@@ -2,6 +2,7 @@
 import { useEffect, useRef } from "react";
 import type { DirectoryListing, FileEntry } from "../../shared/files";
 import { formatModified, formatSize, kindLabel, renameSelectionEnd } from "./lib/format";
+import { fileIconUrl } from "./lib/fileIcons";
 
 const rowGrid = "grid grid-cols-[minmax(0,1fr)_6rem_11rem_7rem] items-center gap-3 px-4";
 
@@ -102,17 +103,26 @@ function FileRow({
         onClick={() => onSelect(entry.path)}
         className={`${rowGrid} h-7 cursor-default rounded-md text-[13px] ${surface}`}
       >
-        <div className="min-w-0">
+        <div className="flex min-w-0 items-center gap-2">
+          <img
+            src={fileIconUrl(entry)}
+            alt=""
+            aria-hidden="true"
+            draggable={false}
+            className="size-4 shrink-0"
+          />
           {renaming ? (
-            <RenameField
-              entry={entry}
-              draft={renaming.draft}
-              onDraft={onDraft}
-              onCommit={onCommit}
-              onCancel={onCancel}
-            />
+            <div className="min-w-0 flex-1">
+              <RenameField
+                entry={entry}
+                draft={renaming.draft}
+                onDraft={onDraft}
+                onCommit={onCommit}
+                onCancel={onCancel}
+              />
+            </div>
           ) : (
-            <span className="block truncate">{entry.name}</span>
+            <span className="block min-w-0 truncate">{entry.name}</span>
           )}
         </div>
         <span className={`text-right tabular-nums ${secondary}`}>
