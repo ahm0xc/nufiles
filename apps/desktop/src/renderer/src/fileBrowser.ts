@@ -28,7 +28,8 @@ export type BrowserAction =
   | { type: "startRename" }
   | { type: "draft"; value: string }
   | { type: "renameFailed"; message: string }
-  | { type: "cancelRename" };
+  | { type: "cancelRename" }
+  | { type: "clearSelection" };
 
 function single(path: string | null): Selection {
   return {
@@ -68,6 +69,27 @@ export function selectedEntry(state: BrowserState): FileEntry | null {
 
 export function isDirectory(entry: FileEntry): boolean {
   return entry.kind === "directory";
+}
+
+export function selectionAfterRemoval(entries: FileEntry[], removedPaths: string[]): string | null {
+  const removed = new Set(removedPaths);
+  const indexes = entries.flatMap((entry, index) => (removed.has(entry.path) ? [index] : []));
+
+  if (indexes.length === 0) {
+    return null;
+  }
+
+  const after = entries.slice(Math.max(...indexes) + 1).find((entry) => !removed.has(entry.path));
+
+  if (after) {
+    return after.path;
+  }
+
+  const before = entries
+    .slice(0, Math.min(...indexes))
+    .findLast((entry) => !removed.has(entry.path));
+
+  return before?.path ?? null;
 }
 
 export const PARENT_ROW_PATH = "..";
@@ -194,6 +216,14 @@ export function fileBrowserReducer(state: BrowserState, action: BrowserAction): 
         listing: state.listing,
         selection: single(state.entry.path),
       };
+    }
+
+    case "clearSelection": {
+      if (state.phase !== "browsing") {
+        return state;
+      }
+
+      return { ...state, selection: single(null) };
     }
   }
 }

@@ -30,6 +30,8 @@ export type ListResult =
 
 export type OpenResult = { ok: true } | { ok: false; message: string };
 
+export type ClipboardMode = "copy" | "cut";
+
 export interface FilesApi {
   home(): Promise<string>;
   list(path: string): Promise<ListResult>;
@@ -38,6 +40,14 @@ export interface FilesApi {
   openPermissionSettings(): Promise<void>;
   thumbnail(request: ThumbnailRequest): Promise<ThumbnailResult>;
   favorites(): Promise<Favorite[]>;
+  reveal(paths: string[]): Promise<void>;
+  openTerminal(path: string): Promise<void>;
+  copyPaths(paths: string[], mode: ClipboardMode): Promise<void>;
+  paste(directory: string): Promise<string[]>;
+  duplicate(paths: string[]): Promise<string[]>;
+  trash(paths: string[]): Promise<void>;
+  createFolder(directory: string): Promise<string>;
+  copyText(text: string): Promise<void>;
 }
 
 export const permissionsSettingsUrl =
@@ -51,4 +61,12 @@ export const filesChannel = {
   openPermissions: "files:openPermissions",
   thumbnail: "files:thumbnail",
   favorites: "files:favorites",
+  reveal: "files:reveal",
+  openTerminal: "files:openTerminal",
+  copyPaths: "files:copyPaths",
+  paste: "files:paste",
+  duplicate: "files:duplicate",
+  trash: "files:trash",
+  createFolder: "files:createFolder",
+  copyText: "files:copyText",
 } as const;

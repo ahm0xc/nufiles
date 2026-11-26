@@ -1,8 +1,8 @@
 import { promises as fs } from "node:fs";
 import type { Dirent, Stats } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
-import type { DirectoryListing, FileEntry, ListResult } from "../shared/files";
+import { basename, dirname, join } from "node:path";
+import type { ClipboardMode, DirectoryListing, FileEntry, ListResult } from "../shared/files";
 
 export function homeDirectory(): string {
   return homedir();
@@ -130,4 +130,123 @@ export async function renameEntry(path: string, newName: string): Promise<void> 
   }
 
   await fs.rename(path, target);
+}
+
+let clipboard: { mode: ClipboardMode; paths: string[] } | null = null;
+
+export function setClipboard(paths: string[], mode: ClipboardMode): void {
+  clipboard = { mode, paths: [...paths] };
+}
+
+async function isDirectory(path: string): Promise<boolean> {
+  const stats = await fs.stat(path);
+
+  return stats.isDirectory();
+}
+
+function splitExtension(name: string): { base: string; extension: string } {
+  const index = name.lastIndexOf(".");
+
+  if (index <= 0) {
+    return { base: name, extension: "" };
+  }
+
+  return { base: name.slice(0, index), extension: name.slice(index) };
+}
+
+async function uniqueTarget(
+  directory: string,
+  name: string,
+  directoryEntry: boolean,
+): Promise<string> {
+  const first = join(directory, name);
+
+  if (!(await exists(first))) {
+    return first;
+  }
+
+  const { base, extension } = directoryEntry ? { base: name, extension: "" } : splitExtension(name);
+
+  for (let index = 1; ; index += 1) {
+    const suffix = index === 1 ? " copy" : ` copy ${index}`;
+    const candidate = join(directory, `${base}${suffix}${extension}`);
+
+    if (!(await exists(candidate))) {
+      return candidate;
+    }
+  }
+}
+
+export async function duplicateEntries(paths: string[]): Promise<string[]> {
+  const created: string[] = [];
+
+  for (const source of paths) {
+    const directoryEntry = await isDirectory(source);
+    const target = await uniqueTarget(dirname(source), basename(source), directoryEntry);
+
+    await fs.cp(source, target, { recursive: true });
+    created.push(target);
+  }
+
+  return created;
+}
+
+async function moveOrCopy(source: string, target: string): Promise<void> {
+  try {
+    await fs.rename(source, target);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EXDEV") {
+      throw error;
+    }
+
+    await fs.cp(source, target, { recursive: true });
+    await fs.rm(source, { recursive: true, force: true });
+  }
+}
+
+export async function pasteInto(directory: string): Promise<string[]> {
+  const current = clipboard;
+
+  if (current === null) {
+    return [];
+  }
+
+  const created: string[] = [];
+
+  for (const source of current.paths) {
+    if (current.mode === "cut" && dirname(source) === directory) {
+      continue;
+    }
+
+    const directoryEntry = await isDirectory(source);
+    const target = await uniqueTarget(directory, basename(source), directoryEntry);
+
+    if (current.mode === "copy") {
+      await fs.cp(source, target, { recursive: true });
+    } else {
+      await moveOrCopy(source, target);
+    }
+
+    created.push(target);
+  }
+
+  if (current.mode === "cut") {
+    clipboard = null;
+  }
+
+  return created;
+}
+
+export async function createFolder(directory: string): Promise<string> {
+  let index = 1;
+  let candidate = join(directory, "New Folder");
+
+  while (await exists(candidate)) {
+    index += 1;
+    candidate = join(directory, `New Folder ${index}`);
+  }
+
+  await fs.mkdir(candidate);
+
+  return candidate;
 }

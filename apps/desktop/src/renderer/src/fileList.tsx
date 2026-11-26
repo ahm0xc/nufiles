@@ -3,6 +3,9 @@ import { useEffect, useRef } from "react";
 import type { DirectoryListing, FileEntry } from "../../shared/files";
 import { PARENT_ROW_PATH } from "./fileBrowser";
 import type { Selection } from "./fileBrowser";
+import { FileContextMenu } from "./fileContextMenu";
+import { backgroundCommandGroups, entryCommandGroups } from "./lib/fileCommands";
+import type { FileCommandId, MenuTarget } from "./lib/fileCommands";
 import { formatModified, formatSize, kindLabel, renameSelectionEnd } from "./lib/format";
 import { fileIconUrl, folderIconUrl } from "./lib/fileIcons";
 import { useImageThumbnail } from "./lib/thumbnails";
@@ -126,6 +129,9 @@ interface FileRowProps {
   selected: boolean;
   shape: SelectionShape;
   renaming: { draft: string } | null;
+  menu: boolean;
+  selectionCount: number;
+  onCommand: (id: FileCommandId) => void;
   onSelect: (path: string, shiftKey: boolean) => void;
   onOpen: () => void;
   onDraft: (value: string) => void;
@@ -138,6 +144,9 @@ function FileRow({
   selected,
   shape,
   renaming,
+  menu,
+  selectionCount,
+  onCommand,
   onSelect,
   onOpen,
   onDraft,
@@ -156,8 +165,15 @@ function FileRow({
       : "hover:bg-accent/60 rounded-md";
   const { url: thumbnailUrl, targetRef } = useImageThumbnail(entry, 28);
 
-  return (
-    <div className="px-1.5">
+  const row = (
+    <div
+      className="px-1.5"
+      onContextMenu={() => {
+        if (!selected) {
+          onSelect(entry.path, false);
+        }
+      }}
+    >
       <div
         role="option"
         aria-selected={selected}
@@ -208,6 +224,20 @@ function FileRow({
       </div>
     </div>
   );
+
+  if (!menu) {
+    return row;
+  }
+
+  return (
+    <FileContextMenu
+      groups={entryCommandGroups}
+      selectionCount={selectionCount}
+      onCommand={onCommand}
+    >
+      {row}
+    </FileContextMenu>
+  );
 }
 
 interface FileListProps {
@@ -219,6 +249,7 @@ interface FileListProps {
   onSelect: (path: string, shiftKey: boolean) => void;
   onOpenParent: () => void;
   onOpenEntry: (entry: FileEntry) => void;
+  onMenuCommand: (id: FileCommandId, target: MenuTarget) => void;
   onDraft: (value: string) => void;
   onCommit: (value: string) => void;
   onCancel: () => void;
@@ -233,6 +264,7 @@ export function FileList({
   onSelect,
   onOpenParent,
   onOpenEntry,
+  onMenuCommand,
   onDraft,
   onCommit,
   onCancel,
@@ -249,14 +281,27 @@ export function FileList({
 
   const empty = listing.entries.length === 0;
 
+  const backgroundMenu = (content: React.ReactElement): React.JSX.Element =>
+    renaming === null ? (
+      <FileContextMenu
+        groups={backgroundCommandGroups}
+        selectionCount={0}
+        onCommand={(id) => onMenuCommand(id, { kind: "background", directory: listing.path })}
+      >
+        {content}
+      </FileContextMenu>
+    ) : (
+      content
+    );
+
   if (empty && !showParent) {
-    return (
+    return backgroundMenu(
       <div className="flex min-h-0 flex-1 flex-col">
         <ListHeader />
         <div className="flex flex-1 items-center justify-center text-[13px] text-muted-foreground">
           This folder is empty
         </div>
-      </div>
+      </div>,
     );
   }
 
@@ -265,6 +310,8 @@ export function FileList({
     ? [PARENT_ROW_PATH, ...listing.entries.map((entry) => entry.path)]
     : listing.entries.map((entry) => entry.path);
   const selectedSet = new Set(selection.paths);
+  const selectedEntries = listing.entries.filter((entry) => selectedSet.has(entry.path));
+  const menuEnabled = renaming === null;
 
   const shapeFor = (path: string): SelectionShape => {
     const index = visiblePaths.indexOf(path);
@@ -279,7 +326,7 @@ export function FileList({
     return "single";
   };
 
-  return (
+  return backgroundMenu(
     <div className="flex min-h-0 flex-1 flex-col">
       <ListHeader />
       <div
@@ -303,6 +350,9 @@ export function FileList({
               selected={selection.paths.includes(entry.path)}
               shape={shapeFor(entry.path)}
               renaming={renaming?.entry.path === entry.path ? renaming : null}
+              menu={menuEnabled}
+              selectionCount={selectedEntries.length}
+              onCommand={(id) => onMenuCommand(id, { kind: "selection", entries: selectedEntries })}
               onSelect={onSelect}
               onOpen={() => onOpenEntry(entry)}
               onDraft={onDraft}
@@ -317,6 +367,6 @@ export function FileList({
           This folder is empty
         </div>
       ) : null}
-    </div>
+    </div>,
   );
 }

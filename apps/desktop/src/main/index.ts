@@ -1,13 +1,25 @@
-import { app, shell, BrowserWindow, ipcMain, nativeTheme } from "electron";
+import { app, shell, BrowserWindow, clipboard, ipcMain, nativeTheme } from "electron";
+import { execFile } from "node:child_process";
 import { join } from "node:path";
+import { promisify } from "node:util";
 import { electronApp, optimizer, is } from "@electron-toolkit/utils";
 import { filesChannel, permissionsSettingsUrl } from "../shared/files";
-import type { OpenResult } from "../shared/files";
+import type { ClipboardMode, OpenResult } from "../shared/files";
 import type { ThumbnailRequest } from "../shared/thumbnails";
-import { homeDirectory, listDirectory, renameEntry } from "./files";
+import {
+  createFolder,
+  duplicateEntries,
+  homeDirectory,
+  listDirectory,
+  pasteInto,
+  renameEntry,
+  setClipboard,
+} from "./files";
 import { readFavorites } from "./favorites";
 import { createThumbnailer } from "./thumbnails";
 import icon from "../../resources/icon.png?asset";
+
+const execFileAsync = promisify(execFile);
 
 function windowBackgroundColor(): string {
   return nativeTheme.shouldUseDarkColors ? "#0a0a0a" : "#ffffff";
@@ -95,6 +107,28 @@ app.whenReady().then(() => {
     return message === "" ? { ok: true } : { ok: false, message: message || "Could not open file" };
   });
   ipcMain.handle(filesChannel.openPermissions, () => shell.openExternal(permissionsSettingsUrl));
+  ipcMain.handle(filesChannel.reveal, (_event, paths: string[]) => {
+    for (const path of paths) {
+      shell.showItemInFolder(path);
+    }
+  });
+  ipcMain.handle(filesChannel.openTerminal, async (_event, path: string) => {
+    if (process.platform !== "darwin") {
+      throw new Error("Opening a terminal is only supported on macOS");
+    }
+
+    await execFileAsync("open", ["-a", "Terminal", path]);
+  });
+  ipcMain.handle(filesChannel.copyPaths, (_event, paths: string[], mode: ClipboardMode) =>
+    setClipboard(paths, mode),
+  );
+  ipcMain.handle(filesChannel.paste, (_event, directory: string) => pasteInto(directory));
+  ipcMain.handle(filesChannel.duplicate, (_event, paths: string[]) => duplicateEntries(paths));
+  ipcMain.handle(filesChannel.trash, (_event, paths: string[]) =>
+    Promise.all(paths.map((path) => shell.trashItem(path))),
+  );
+  ipcMain.handle(filesChannel.createFolder, (_event, directory: string) => createFolder(directory));
+  ipcMain.handle(filesChannel.copyText, (_event, text: string) => clipboard.writeText(text));
 
   createWindow();
 

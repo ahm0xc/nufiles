@@ -8,10 +8,12 @@ import {
   PARENT_ROW_PATH,
   parentPath,
   selectedEntry,
+  selectionAfterRemoval,
   showsParentRow,
 } from "./fileBrowser";
 import { CustomTitleBar } from "./customTitleBar";
 import { FileList } from "./fileList";
+import type { FileCommandId, MenuTarget } from "./lib/fileCommands";
 import { PermissionDialog } from "./permissionDialog";
 import { Sidebar } from "./sidebar";
 
@@ -377,6 +379,130 @@ function App(): React.JSX.Element {
     [state, load],
   );
 
+  const runFileCommand = useCallback(
+    async (id: FileCommandId, target: MenuTarget): Promise<void> => {
+      if (state.phase !== "browsing") {
+        return;
+      }
+
+      const { listing } = state;
+      const directory = listing.path;
+      const entries = target.kind === "selection" ? target.entries : [];
+
+      if (target.kind === "selection" && entries.length === 0) {
+        return;
+      }
+
+      const paths = entries.map((entry) => entry.path);
+
+      setNotice(null);
+
+      try {
+        switch (id) {
+          case "open": {
+            for (const entry of entries) {
+              if (isDirectory(entry)) {
+                continue;
+              }
+
+              const result = await window.api.files.openPath(entry.path);
+
+              if (!result.ok) {
+                setNotice(result.message);
+                return;
+              }
+            }
+
+            const lastDirectory = entries.findLast(isDirectory);
+
+            if (lastDirectory) {
+              setRetained({ listing, selection: state.selection });
+              await load(lastDirectory.path, null);
+            }
+
+            break;
+          }
+
+          case "open-terminal": {
+            if (target.kind === "background") {
+              await window.api.files.openTerminal(target.directory);
+              break;
+            }
+
+            const last = entries.at(-1);
+
+            if (!last) {
+              break;
+            }
+
+            await window.api.files.openTerminal(
+              isDirectory(last) ? last.path : parentPath(last.path),
+            );
+            break;
+          }
+
+          case "reveal": {
+            await window.api.files.reveal(
+              target.kind === "background" ? [target.directory] : paths,
+            );
+            break;
+          }
+
+          case "cut":
+          case "copy": {
+            await window.api.files.copyPaths(paths, id);
+            break;
+          }
+
+          case "duplicate": {
+            const created = await window.api.files.duplicate(paths);
+            await load(directory, created.at(-1) ?? null);
+            break;
+          }
+
+          case "rename": {
+            cancelRef.current = false;
+            dispatch({ type: "startRename" });
+            break;
+          }
+
+          case "copy-path": {
+            await window.api.files.copyText(paths.join("\n"));
+            break;
+          }
+
+          case "trash": {
+            const next = selectionAfterRemoval(listing.entries, paths);
+            await window.api.files.trash(paths);
+            await load(directory, next);
+
+            if (next === null) {
+              dispatch({ type: "clearSelection" });
+            }
+
+            break;
+          }
+
+          case "new-folder": {
+            const path = await window.api.files.createFolder(directory);
+            await load(directory, path);
+            dispatch({ type: "startRename" });
+            break;
+          }
+
+          case "paste": {
+            const created = await window.api.files.paste(directory);
+            await load(directory, created.at(-1) ?? null);
+            break;
+          }
+        }
+      } catch (error) {
+        setNotice(messageOf(error));
+      }
+    },
+    [state, load],
+  );
+
   const renaming = state.phase === "renaming" ? { entry: state.entry, draft: state.draft } : null;
 
   const showParent = displayedListing !== null && showsParentRow(displayedListing.path, home);
@@ -415,6 +541,7 @@ function App(): React.JSX.Element {
             }}
             onOpenParent={goUp}
             onOpenEntry={openEntry}
+            onMenuCommand={(id, target) => void runFileCommand(id, target)}
             onDraft={(value) => dispatch({ type: "draft", value })}
             onCommit={(value) => void commitRename(value)}
             onCancel={cancelRename}

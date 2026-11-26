@@ -11,6 +11,14 @@ const files: FilesApi = {
   openPermissionSettings: () => ipcRenderer.invoke(filesChannel.openPermissions),
   thumbnail: (request) => ipcRenderer.invoke(filesChannel.thumbnail, request),
   favorites: () => ipcRenderer.invoke(filesChannel.favorites),
+  reveal: (paths) => ipcRenderer.invoke(filesChannel.reveal, paths),
+  openTerminal: (path) => ipcRenderer.invoke(filesChannel.openTerminal, path),
+  copyPaths: (paths, mode) => ipcRenderer.invoke(filesChannel.copyPaths, paths, mode),
+  paste: (directory) => ipcRenderer.invoke(filesChannel.paste, directory),
+  duplicate: (paths) => ipcRenderer.invoke(filesChannel.duplicate, paths),
+  trash: (paths) => ipcRenderer.invoke(filesChannel.trash, paths),
+  createFolder: (directory) => ipcRenderer.invoke(filesChannel.createFolder, directory),
+  copyText: (text) => ipcRenderer.invoke(filesChannel.copyText, text),
 };
 
 // Custom APIs for renderer
