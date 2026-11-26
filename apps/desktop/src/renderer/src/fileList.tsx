@@ -5,6 +5,7 @@ import { PARENT_ROW_PATH } from "./fileBrowser";
 import type { Selection } from "./fileBrowser";
 import { formatModified, formatSize, kindLabel, renameSelectionEnd } from "./lib/format";
 import { fileIconUrl, folderIconUrl } from "./lib/fileIcons";
+import { useImageThumbnail } from "./lib/thumbnails";
 
 const rowGrid = "grid grid-cols-[minmax(0,1fr)_6rem_11rem_7rem] items-center gap-3 px-4";
 
@@ -98,16 +99,18 @@ function ParentRow({ selected, shape, onOpen }: ParentRowProps): React.JSX.Eleme
         role="option"
         aria-selected={selected}
         onClick={onOpen}
-        className={`${rowGrid} h-7 cursor-default text-[13px] ${surface}`}
+        className={`${rowGrid} h-9 cursor-default text-[13px] ${surface}`}
       >
         <div className="flex min-w-0 items-center gap-2">
-          <img
-            src={folderIconUrl}
-            alt=""
-            aria-hidden="true"
-            draggable={false}
-            className="size-4 shrink-0"
-          />
+          <div className="flex size-7 shrink-0 items-center justify-center">
+            <img
+              src={folderIconUrl}
+              alt=""
+              aria-hidden="true"
+              draggable={false}
+              className="size-[18px] shrink-0"
+            />
+          </div>
           <span className="block min-w-0 truncate">..</span>
         </div>
         <span className={`text-right tabular-nums ${secondary}`}>--</span>
@@ -151,6 +154,7 @@ function FileRow({
     : selected
       ? `bg-primary text-primary-foreground ${shapeClasses[shape]}`
       : "hover:bg-accent/60 rounded-md";
+  const { url: thumbnailUrl, targetRef } = useImageThumbnail(entry, 28);
 
   return (
     <div className="px-1.5">
@@ -159,16 +163,29 @@ function FileRow({
         aria-selected={selected}
         onClick={(event) => onSelect(entry.path, event.shiftKey)}
         onDoubleClick={onOpen}
-        className={`${rowGrid} h-7 cursor-default text-[13px] ${surface}`}
+        className={`${rowGrid} h-9 cursor-default text-[13px] ${surface}`}
       >
         <div className="flex min-w-0 items-center gap-2">
-          <img
-            src={fileIconUrl(entry)}
-            alt=""
-            aria-hidden="true"
-            draggable={false}
-            className="size-4 shrink-0"
-          />
+          <div ref={targetRef} className="flex size-7 shrink-0 items-center justify-center">
+            {thumbnailUrl ? (
+              <img
+                src={thumbnailUrl}
+                className="size-7 rounded-[5px] object-cover ring-1 ring-border/50"
+                decoding="async"
+                draggable={false}
+                alt=""
+                aria-hidden="true"
+              />
+            ) : (
+              <img
+                src={fileIconUrl(entry)}
+                alt=""
+                aria-hidden="true"
+                draggable={false}
+                className="size-[18px] shrink-0"
+              />
+            )}
+          </div>
           {renaming ? (
             <div className="min-w-0 flex-1">
               <RenameField

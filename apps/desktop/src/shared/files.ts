@@ -1,3 +1,5 @@
+import type { ThumbnailRequest, ThumbnailResult } from "./thumbnails";
+
 export type EntryKind = "directory" | "file";
 
 export interface FileEntry {
@@ -33,6 +35,7 @@ export interface FilesApi {
   rename(path: string, newName: string): Promise<void>;
   openPath(path: string): Promise<OpenResult>;
   openPermissionSettings(): Promise<void>;
+  thumbnail(request: ThumbnailRequest): Promise<ThumbnailResult>;
 }
 
 export const permissionsSettingsUrl =
@@ -44,4 +47,5 @@ export const filesChannel = {
   rename: "files:rename",
   openPath: "files:openPath",
   openPermissions: "files:openPermissions",
+  thumbnail: "files:thumbnail",
 } as const;

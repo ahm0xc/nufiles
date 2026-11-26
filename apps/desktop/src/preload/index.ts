@@ -9,6 +9,7 @@ const files: FilesApi = {
   rename: (path, newName) => ipcRenderer.invoke(filesChannel.rename, path, newName),
   openPath: (path) => ipcRenderer.invoke(filesChannel.openPath, path),
   openPermissionSettings: () => ipcRenderer.invoke(filesChannel.openPermissions),
+  thumbnail: (request) => ipcRenderer.invoke(filesChannel.thumbnail, request),
 };
 
 // Custom APIs for renderer

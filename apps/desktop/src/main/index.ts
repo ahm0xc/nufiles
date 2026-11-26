@@ -3,7 +3,9 @@ import { join } from "node:path";
 import { electronApp, optimizer, is } from "@electron-toolkit/utils";
 import { filesChannel, permissionsSettingsUrl } from "../shared/files";
 import type { OpenResult } from "../shared/files";
+import type { ThumbnailRequest } from "../shared/thumbnails";
 import { homeDirectory, listDirectory, renameEntry } from "./files";
+import { createThumbnailer } from "./thumbnails";
 import icon from "../../resources/icon.png?asset";
 
 function windowBackgroundColor(): string {
@@ -68,10 +70,19 @@ app.whenReady().then(() => {
     optimizer.watchWindowShortcuts(window);
   });
 
-  ipcMain.handle(filesChannel.home, () => homeDirectory());
+  const thumbnailer = createThumbnailer(join(app.getPath("userData"), "thumbnails"));
+
+  ipcMain.handle(filesChannel.home, () =>
+    is.dev && process.env["NUFILES_START_PATH"]
+      ? process.env["NUFILES_START_PATH"]
+      : homeDirectory(),
+  );
   ipcMain.handle(filesChannel.list, (_event, path: string) => listDirectory(path));
   ipcMain.handle(filesChannel.rename, (_event, path: string, newName: string) =>
     renameEntry(path, newName),
+  );
+  ipcMain.handle(filesChannel.thumbnail, (_event, request: ThumbnailRequest) =>
+    thumbnailer.thumbnail(request),
   );
   ipcMain.handle(filesChannel.openPath, async (_event, path: string): Promise<OpenResult> => {
     const message = await shell.openPath(path);
