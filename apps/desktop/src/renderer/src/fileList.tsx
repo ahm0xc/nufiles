@@ -4,6 +4,7 @@ import type { DirectoryListing, FileEntry } from "../../shared/files";
 import { PARENT_ROW_PATH } from "./fileBrowser";
 import type { Selection } from "./fileBrowser";
 import { FileContextMenu } from "./fileContextMenu";
+import { dragImageDataUrl } from "./lib/dragImage";
 import { backgroundCommandGroups, entryCommandGroups } from "./lib/fileCommands";
 import type { FileCommandId, MenuTarget } from "./lib/fileCommands";
 import { formatModified, formatSize, kindLabel, renameSelectionEnd } from "./lib/format";
@@ -132,6 +133,7 @@ interface FileRowProps {
   cut: boolean;
   menu: boolean;
   selectionCount: number;
+  selectionPaths: string[];
   onCommand: (id: FileCommandId) => void;
   onSelect: (path: string, shiftKey: boolean) => void;
   onOpen: () => void;
@@ -148,6 +150,7 @@ function FileRow({
   cut,
   menu,
   selectionCount,
+  selectionPaths,
   onCommand,
   onSelect,
   onOpen,
@@ -166,6 +169,7 @@ function FileRow({
       ? `bg-primary text-primary-foreground ${shapeClasses[shape]}`
       : "hover:bg-accent/60 rounded-md";
   const { url: thumbnailUrl, targetRef } = useThumbnail(entry, 28);
+  const inSelection = selectionPaths.includes(entry.path);
 
   const row = (
     <div
@@ -179,8 +183,23 @@ function FileRow({
       <div
         role="option"
         aria-selected={selected}
+        draggable={!renaming}
         onClick={(event) => onSelect(entry.path, event.shiftKey)}
         onDoubleClick={onOpen}
+        onDragStart={(event) => {
+          // Cancel the HTML5 drag (it would carry text) and hand the real
+          // files to the OS instead, so drops land as files anywhere.
+          event.preventDefault();
+
+          if (!inSelection) {
+            onSelect(entry.path, false);
+          }
+
+          window.api.files.startDrag({
+            paths: inSelection ? selectionPaths : [entry.path],
+            icon: dragImageDataUrl(entry, thumbnailUrl),
+          });
+        }}
         className={`${rowGrid} h-9 cursor-default text-[13px] ${surface} ${cut && !renaming ? "opacity-60" : ""}`}
       >
         <div className="flex min-w-0 items-center gap-2">
@@ -316,6 +335,7 @@ export function FileList({
   const selectedSet = new Set(selection.paths);
   const cutSet = new Set(cutPaths);
   const selectedEntries = listing.entries.filter((entry) => selectedSet.has(entry.path));
+  const selectedPaths = selectedEntries.map((entry) => entry.path);
   const menuEnabled = renaming === null;
 
   const shapeFor = (path: string): SelectionShape => {
@@ -358,6 +378,7 @@ export function FileList({
               cut={cutSet.has(entry.path)}
               menu={menuEnabled}
               selectionCount={selectedEntries.length}
+              selectionPaths={selectedPaths}
               onCommand={(id) => onMenuCommand(id, { kind: "selection", entries: selectedEntries })}
               onSelect={onSelect}
               onOpen={() => onOpenEntry(entry)}

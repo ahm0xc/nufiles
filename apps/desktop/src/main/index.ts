@@ -1,10 +1,10 @@
-import { app, shell, BrowserWindow, clipboard, ipcMain, nativeTheme } from "electron";
+import { app, shell, BrowserWindow, clipboard, ipcMain, nativeImage, nativeTheme } from "electron";
 import { execFile } from "node:child_process";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { electronApp, optimizer, is } from "@electron-toolkit/utils";
 import { filesChannel, permissionsSettingsUrl } from "../shared/files";
-import type { ClipboardMode, OpenResult } from "../shared/files";
+import type { ClipboardMode, DragPayload, OpenResult } from "../shared/files";
 import type { ThumbnailRequest } from "../shared/thumbnails";
 import {
   createFolder,
@@ -24,6 +24,27 @@ const execFileAsync = promisify(execFile);
 
 function windowBackgroundColor(): string {
   return nativeTheme.shouldUseDarkColors ? "#0a0a0a" : "#ffffff";
+}
+
+const dragIconEdge = 64;
+
+let dragIcon: Electron.NativeImage | null = null;
+
+/** A small icon under the cursor; falls back to the app icon for non-image entries. */
+function dragImageOf(dataUrl: string | null): Electron.NativeImage {
+  if (dataUrl !== null && dataUrl.startsWith("data:image/png")) {
+    const image = nativeImage.createFromDataURL(dataUrl);
+
+    if (!image.isEmpty()) {
+      return image.resize({ width: dragIconEdge, height: dragIconEdge, quality: "good" });
+    }
+  }
+
+  dragIcon ??= nativeImage
+    .createFromPath(icon)
+    .resize({ width: dragIconEdge, height: dragIconEdge, quality: "good" });
+
+  return dragIcon;
 }
 
 function createWindow(): void {
@@ -136,6 +157,21 @@ app.whenReady().then(() => {
   );
   ipcMain.handle(filesChannel.createFolder, (_event, directory: string) => createFolder(directory));
   ipcMain.handle(filesChannel.copyText, (_event, text: string) => clipboard.writeText(text));
+  ipcMain.on(filesChannel.startDrag, (event, payload: DragPayload) => {
+    const paths = payload.paths.filter((path) => typeof path === "string" && path.length > 0);
+
+    if (paths.length === 0) {
+      return;
+    }
+
+    // Hands the real files to the OS, so any app that accepts a drop gets them
+    // as files, exactly as if they were dragged out of Finder.
+    event.sender.startDrag({
+      file: paths[0],
+      files: paths,
+      icon: dragImageOf(payload.icon),
+    });
+  });
   ipcMain.handle(filesChannel.watch, (event, path: string | null) => {
     if (path === null) {
       unwatchDirectory(event.sender);

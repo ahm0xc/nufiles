@@ -43,6 +43,13 @@ export type ClipboardMode = "copy" | "cut";
 
 export type FileShortcut = "copy" | "cut" | "paste";
 
+export interface DragPayload {
+  /** Absolute paths of the entries being dragged. */
+  paths: string[];
+  /** PNG data URL shown under the cursor, or null for the app icon. */
+  icon: string | null;
+}
+
 export interface FilesApi {
   home(): Promise<string>;
   list(path: string): Promise<ListResult>;
@@ -59,6 +66,11 @@ export interface FilesApi {
   trash(paths: string[]): Promise<void>;
   createFolder(directory: string): Promise<string>;
   copyText(text: string): Promise<void>;
+  /**
+   * Hand `paths` to the OS as a native drag, so apps like a chat client, Mail or
+   * Finder receive the real files rather than text or a URL.
+   */
+  startDrag(payload: DragPayload): void;
   /** Watch `path` for external changes (Finder, terminal, other apps). Pass null to stop. */
   watch(path: string | null): Promise<void>;
   /** Subscribe to fresh listings pushed by the watcher. Returns an unsubscribe function. */
@@ -92,6 +104,7 @@ export const filesChannel = {
   trash: "files:trash",
   createFolder: "files:createFolder",
   copyText: "files:copyText",
+  startDrag: "files:startDrag",
   watch: "files:watch",
   changed: "files:changed",
   fileShortcutScope: "files:fileShortcutScope",

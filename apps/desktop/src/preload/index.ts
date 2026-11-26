@@ -19,6 +19,9 @@ const files: FilesApi = {
   trash: (paths) => ipcRenderer.invoke(filesChannel.trash, paths),
   createFolder: (directory) => ipcRenderer.invoke(filesChannel.createFolder, directory),
   copyText: (text) => ipcRenderer.invoke(filesChannel.copyText, text),
+  // `send` rather than `invoke`: the native drag has to start while the
+  // renderer's drag gesture is still live.
+  startDrag: (payload) => ipcRenderer.send(filesChannel.startDrag, payload),
   watch: (path) => ipcRenderer.invoke(filesChannel.watch, path),
   onChanged: (listener) => {
     const handler = (_event: Electron.IpcRendererEvent, result: ListResult): void =>
