@@ -70,7 +70,7 @@ function RenameField({
 function ListHeader(): React.JSX.Element {
   return (
     <div className="shrink-0 border-b border-border px-1.5">
-      <div className={`${rowGrid} h-7 text-[11px] tracking-wider text-muted-foreground uppercase`}>
+      <div className={`${rowGrid} h-7 text-[11px] tracking-wider text-muted-foreground`}>
         <span>Name</span>
         <span className="text-right">Size</span>
         <span>Date Modified</span>
