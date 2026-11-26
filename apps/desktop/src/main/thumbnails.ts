@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { promises as fs } from "node:fs";
 import { join } from "node:path";
 import { nativeImage } from "electron";
+import { isAppBundleName } from "../shared/files";
 import { isImageName } from "../shared/images";
 import { thumbnailIdentity } from "../shared/thumbnails";
 import type { ThumbnailRequest, ThumbnailResult } from "../shared/thumbnails";
@@ -16,6 +17,10 @@ function validRequest(request: ThumbnailRequest): boolean {
     request.edge > 0 &&
     (request.sizeBytes === null || (Number.isFinite(request.sizeBytes) && request.sizeBytes >= 0))
   );
+}
+
+function isThumbnailable(path: string): boolean {
+  return isImageName(path) || isAppBundleName(path);
 }
 
 function dataUrlOf(png: Buffer): string {
@@ -81,7 +86,7 @@ export function createThumbnailer(cacheDir: string): {
   }
 
   async function thumbnail(request: ThumbnailRequest): Promise<ThumbnailResult> {
-    if (!validRequest(request) || !isImageName(request.path)) {
+    if (!validRequest(request) || !isThumbnailable(request.path)) {
       return { ok: false };
     }
 

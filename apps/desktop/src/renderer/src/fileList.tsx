@@ -8,7 +8,7 @@ import { backgroundCommandGroups, entryCommandGroups } from "./lib/fileCommands"
 import type { FileCommandId, MenuTarget } from "./lib/fileCommands";
 import { formatModified, formatSize, kindLabel, renameSelectionEnd } from "./lib/format";
 import { fileIconUrl, folderIconUrl } from "./lib/fileIcons";
-import { useImageThumbnail } from "./lib/thumbnails";
+import { useThumbnail } from "./lib/thumbnails";
 
 const rowGrid = "grid grid-cols-[minmax(0,1fr)_6rem_11rem_7rem] items-center gap-3 px-4";
 
@@ -129,6 +129,7 @@ interface FileRowProps {
   selected: boolean;
   shape: SelectionShape;
   renaming: { draft: string } | null;
+  cut: boolean;
   menu: boolean;
   selectionCount: number;
   onCommand: (id: FileCommandId) => void;
@@ -144,6 +145,7 @@ function FileRow({
   selected,
   shape,
   renaming,
+  cut,
   menu,
   selectionCount,
   onCommand,
@@ -163,7 +165,7 @@ function FileRow({
     : selected
       ? `bg-primary text-primary-foreground ${shapeClasses[shape]}`
       : "hover:bg-accent/60 rounded-md";
-  const { url: thumbnailUrl, targetRef } = useImageThumbnail(entry, 28);
+  const { url: thumbnailUrl, targetRef } = useThumbnail(entry, 28);
 
   const row = (
     <div
@@ -179,7 +181,7 @@ function FileRow({
         aria-selected={selected}
         onClick={(event) => onSelect(entry.path, event.shiftKey)}
         onDoubleClick={onOpen}
-        className={`${rowGrid} h-9 cursor-default text-[13px] ${surface}`}
+        className={`${rowGrid} h-9 cursor-default text-[13px] ${surface} ${cut && !renaming ? "opacity-60" : ""}`}
       >
         <div className="flex min-w-0 items-center gap-2">
           <div ref={targetRef} className="flex size-7 shrink-0 items-center justify-center">
@@ -244,6 +246,7 @@ interface FileListProps {
   listing: DirectoryListing;
   selection: Selection;
   renaming: { entry: FileEntry; draft: string } | null;
+  cutPaths: string[];
   dimmed: boolean;
   showParent: boolean;
   onSelect: (path: string, shiftKey: boolean) => void;
@@ -259,6 +262,7 @@ export function FileList({
   listing,
   selection,
   renaming,
+  cutPaths,
   dimmed,
   showParent,
   onSelect,
@@ -310,6 +314,7 @@ export function FileList({
     ? [PARENT_ROW_PATH, ...listing.entries.map((entry) => entry.path)]
     : listing.entries.map((entry) => entry.path);
   const selectedSet = new Set(selection.paths);
+  const cutSet = new Set(cutPaths);
   const selectedEntries = listing.entries.filter((entry) => selectedSet.has(entry.path));
   const menuEnabled = renaming === null;
 
@@ -350,6 +355,7 @@ export function FileList({
               selected={selection.paths.includes(entry.path)}
               shape={shapeFor(entry.path)}
               renaming={renaming?.entry.path === entry.path ? renaming : null}
+              cut={cutSet.has(entry.path)}
               menu={menuEnabled}
               selectionCount={selectedEntries.length}
               onCommand={(id) => onMenuCommand(id, { kind: "selection", entries: selectedEntries })}

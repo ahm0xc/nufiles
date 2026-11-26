@@ -3,12 +3,21 @@ import type { ThumbnailRequest, ThumbnailResult } from "./thumbnails";
 
 export type EntryKind = "directory" | "file";
 
+export function isAppBundleName(name: string): boolean {
+  return name.toLowerCase().endsWith(".app");
+}
+
 export interface FileEntry {
   name: string;
   path: string;
   kind: EntryKind;
   sizeBytes: number | null;
   modifiedAtMs: number;
+}
+
+/** A directory whose name marks it as an application bundle rather than a folder. */
+export function isAppBundle(entry: FileEntry): boolean {
+  return entry.kind === "directory" && isAppBundleName(entry.name);
 }
 
 export interface DirectoryListing {
@@ -32,6 +41,8 @@ export type OpenResult = { ok: true } | { ok: false; message: string };
 
 export type ClipboardMode = "copy" | "cut";
 
+export type FileShortcut = "copy" | "cut" | "paste";
+
 export interface FilesApi {
   home(): Promise<string>;
   list(path: string): Promise<ListResult>;
@@ -48,6 +59,18 @@ export interface FilesApi {
   trash(paths: string[]): Promise<void>;
   createFolder(directory: string): Promise<string>;
   copyText(text: string): Promise<void>;
+  /** Watch `path` for external changes (Finder, terminal, other apps). Pass null to stop. */
+  watch(path: string | null): Promise<void>;
+  /** Subscribe to fresh listings pushed by the watcher. Returns an unsubscribe function. */
+  onChanged(listener: (result: ListResult) => void): () => void;
+  /**
+   * Claim ⌘C/⌘X/⌘V for the file selection. While active the main process stops
+   * those keys from reaching the menu (which would copy or paste text) and
+   * forwards them to `onFileShortcut` instead.
+   */
+  setFileShortcutScope(active: boolean): Promise<void>;
+  /** Subscribe to file shortcuts forwarded by the main process. */
+  onFileShortcut(listener: (shortcut: FileShortcut) => void): () => void;
 }
 
 export const permissionsSettingsUrl =
@@ -69,4 +92,8 @@ export const filesChannel = {
   trash: "files:trash",
   createFolder: "files:createFolder",
   copyText: "files:copyText",
+  watch: "files:watch",
+  changed: "files:changed",
+  fileShortcutScope: "files:fileShortcutScope",
+  fileShortcut: "files:fileShortcut",
 } as const;

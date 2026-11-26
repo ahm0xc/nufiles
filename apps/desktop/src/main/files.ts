@@ -51,10 +51,37 @@ function compareEntries(a: FileEntry, b: FileEntry): number {
   return a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true });
 }
 
+// Stat a bounded number of entries at a time: a watch refresh re-reads the whole
+// directory, and an unbounded `Promise.all` over thousands of entries stalls the
+// main process.
+const statConcurrency = 16;
+
+async function describeEntries(
+  parent: string,
+  dirents: Dirent[],
+): Promise<Array<FileEntry | null>> {
+  const described: Array<FileEntry | null> = [];
+  let cursor = 0;
+
+  async function worker(): Promise<void> {
+    while (cursor < dirents.length) {
+      const index = cursor;
+      cursor += 1;
+      described[index] = await entryFromDirent(parent, dirents[index]);
+    }
+  }
+
+  const workers = Math.min(statConcurrency, dirents.length);
+
+  await Promise.all(Array.from({ length: workers }, () => worker()));
+
+  return described;
+}
+
 export async function readDirectory(path: string): Promise<DirectoryListing> {
   const dirents = await fs.readdir(path, { withFileTypes: true });
   const visible = dirents.filter((dirent) => !dirent.name.startsWith("."));
-  const described = await Promise.all(visible.map((dirent) => entryFromDirent(path, dirent)));
+  const described = await describeEntries(path, visible);
 
   return {
     path,
@@ -211,28 +238,44 @@ export async function pasteInto(directory: string): Promise<string[]> {
     return [];
   }
 
-  const created: string[] = [];
+  const sources: Array<{ path: string; directoryEntry: boolean }> = [];
 
   for (const source of current.paths) {
-    if (current.mode === "cut" && dirname(source) === directory) {
+    try {
+      const stats = await fs.stat(source);
+      sources.push({ path: source, directoryEntry: stats.isDirectory() });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+        throw error;
+      }
+    }
+  }
+
+  if (sources.length === 0) {
+    clipboard = null;
+    return [];
+  }
+
+  const created: string[] = [];
+
+  for (const source of sources) {
+    if (current.mode === "cut" && dirname(source.path) === directory) {
       continue;
     }
 
-    const directoryEntry = await isDirectory(source);
-    const target = await uniqueTarget(directory, basename(source), directoryEntry);
+    const target = await uniqueTarget(directory, basename(source.path), source.directoryEntry);
 
     if (current.mode === "copy") {
-      await fs.cp(source, target, { recursive: true });
+      await fs.cp(source.path, target, { recursive: true });
     } else {
-      await moveOrCopy(source, target);
+      await moveOrCopy(source.path, target);
     }
 
     created.push(target);
   }
 
-  if (current.mode === "cut") {
-    clipboard = null;
-  }
+  clipboard =
+    current.mode === "cut" ? null : { mode: "copy", paths: sources.map((source) => source.path) };
 
   return created;
 }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { isAppBundleName } from "../../../shared/files";
 import { isImageName } from "../../../shared/images";
 import type { FileEntry } from "../../../shared/files";
 import type { ThumbnailRequest } from "../../../shared/thumbnails";
@@ -91,7 +92,7 @@ function ensureObserver(): IntersectionObserver {
   return observer;
 }
 
-export function useImageThumbnail(
+export function useThumbnail(
   entry: FileEntry,
   edge: number,
 ): { url: string | null; targetRef: (el: HTMLElement | null) => void } {
@@ -107,7 +108,7 @@ export function useImageThumbnail(
   const targetRef = useCallback((element: HTMLElement | null) => {
     elementRef.current = element;
   }, []);
-  const wanted = entry.kind === "file" && isImageName(entry.name);
+  const wanted = entry.kind === "file" ? isImageName(entry.name) : isAppBundleName(entry.name);
 
   if (activeIdentity !== identity) {
     setActiveIdentity(identity);

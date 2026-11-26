@@ -1,3 +1,4 @@
+import { isAppBundleName } from "../../../shared/files";
 import type { FileEntry } from "../../../shared/files";
 
 const iconUrls = import.meta.glob("../assets/fileIcons/*.svg", {
@@ -13,6 +14,7 @@ function resolve(id: string): string {
 }
 
 export const folderIconUrl = resolve("folder");
+export const appIconUrl = resolve("app");
 
 const fileNameIcons: Record<string, string> = {
   dockerfile: "docker",
@@ -166,7 +168,7 @@ const extensionIcons: Record<string, string> = {
 
 export function fileIconUrl(entry: FileEntry): string {
   if (entry.kind === "directory") {
-    return folderIconUrl;
+    return isAppBundleName(entry.name) ? appIconUrl : folderIconUrl;
   }
 
   const name = entry.name.toLowerCase();

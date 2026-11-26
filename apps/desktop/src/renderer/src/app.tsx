@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import type { DirectoryListing, FileEntry, ListResult } from "../../shared/files";
+import { isAppBundle } from "../../shared/files";
+import type { DirectoryListing, FileEntry, FileShortcut, ListResult } from "../../shared/files";
 import type { Favorite } from "../../shared/favorites";
 import type { BrowserState, Selection } from "./fileBrowser";
 import {
@@ -23,6 +24,11 @@ const emptySelection: Selection = { paths: [], anchorPath: null, activePath: nul
 
 function childPath(parent: string, name: string): string {
   return parent.endsWith("/") ? `${parent}${name}` : `${parent}/${name}`;
+}
+
+/** App bundles are directories, but they are opened like files, not browsed. */
+function opensAsFolder(entry: FileEntry): boolean {
+  return isDirectory(entry) && !isAppBundle(entry);
 }
 
 function messageOf(error: unknown): string {
@@ -65,6 +71,7 @@ function App(): React.JSX.Element {
   const [permissionDismissed, setPermissionDismissed] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [favorites, setFavorites] = useState<Favorite[]>([]);
+  const [cutPaths, setCutPaths] = useState<string[]>([]);
 
   const load = useCallback(async (path: string, select: string | null): Promise<void> => {
     const request = requestRef.current + 1;
@@ -72,6 +79,8 @@ function App(): React.JSX.Element {
     setPermissionDismissed(false);
     setNotice(null);
     dispatch({ type: "load", path });
+    // Watch before reading so changes made while the listing is read are caught.
+    void window.api.files.watch(path).catch(() => undefined);
 
     let result: ListResult;
 
@@ -87,6 +96,7 @@ function App(): React.JSX.Element {
         path,
         error: { code: "unknown", path, message: messageOf(error) },
       });
+      void window.api.files.watch(null).catch(() => undefined);
       return;
     }
 
@@ -96,6 +106,7 @@ function App(): React.JSX.Element {
 
     if (!result.ok) {
       dispatch({ type: "failed", path, error: result.error });
+      void window.api.files.watch(null).catch(() => undefined);
       return;
     }
 
@@ -232,6 +243,12 @@ function App(): React.JSX.Element {
     };
   }, [load]);
 
+  useEffect(() => {
+    return window.api.files.onChanged((result) => {
+      dispatch({ type: "changed", result });
+    });
+  }, []);
+
   const permissionError =
     state.phase === "error" && state.error.code === "permission-denied" ? state.error : null;
   const showPermissionDialog = permissionError !== null && !permissionDismissed;
@@ -306,7 +323,7 @@ function App(): React.JSX.Element {
           if (active === PARENT_ROW_PATH) {
             event.preventDefault();
             goUp();
-          } else if (selected && isDirectory(selected)) {
+          } else if (selected && opensAsFolder(selected)) {
             event.preventDefault();
             setRetained({ listing: state.listing, selection: state.selection });
             void load(selected.path, null);
@@ -363,7 +380,7 @@ function App(): React.JSX.Element {
         return;
       }
 
-      if (isDirectory(entry)) {
+      if (opensAsFolder(entry)) {
         setRetained({ listing: state.listing, selection: state.selection });
         await load(entry.path, null);
         return;
@@ -401,7 +418,7 @@ function App(): React.JSX.Element {
         switch (id) {
           case "open": {
             for (const entry of entries) {
-              if (isDirectory(entry)) {
+              if (opensAsFolder(entry)) {
                 continue;
               }
 
@@ -413,7 +430,7 @@ function App(): React.JSX.Element {
               }
             }
 
-            const lastDirectory = entries.findLast(isDirectory);
+            const lastDirectory = entries.findLast(opensAsFolder);
 
             if (lastDirectory) {
               setRetained({ listing, selection: state.selection });
@@ -451,6 +468,7 @@ function App(): React.JSX.Element {
           case "cut":
           case "copy": {
             await window.api.files.copyPaths(paths, id);
+            setCutPaths(id === "cut" ? paths : []);
             break;
           }
 
@@ -474,6 +492,7 @@ function App(): React.JSX.Element {
           case "trash": {
             const next = selectionAfterRemoval(listing.entries, paths);
             await window.api.files.trash(paths);
+            setCutPaths((current) => current.filter((path) => !paths.includes(path)));
             await load(directory, next);
 
             if (next === null) {
@@ -492,7 +511,12 @@ function App(): React.JSX.Element {
 
           case "paste": {
             const created = await window.api.files.paste(directory);
-            await load(directory, created.at(-1) ?? null);
+            setCutPaths([]);
+
+            if (created.length > 0) {
+              await load(directory, created.at(-1) ?? null);
+            }
+
             break;
           }
         }
@@ -502,6 +526,66 @@ function App(): React.JSX.Element {
     },
     [state, load],
   );
+
+  const performFileShortcut = useCallback(
+    (command: FileShortcut | "trash"): void => {
+      if (state.phase !== "browsing") {
+        return;
+      }
+
+      if (command === "paste") {
+        void runFileCommand("paste", { kind: "background", directory: state.listing.path });
+        return;
+      }
+
+      const entries = state.listing.entries.filter((entry) =>
+        state.selection.paths.includes(entry.path),
+      );
+
+      if (entries.length > 0) {
+        void runFileCommand(command, { kind: "selection", entries });
+      }
+    },
+    [state, runFileCommand],
+  );
+
+  const fileShortcutsActive = state.phase === "browsing" && !showPermissionDialog;
+
+  useEffect(() => {
+    void window.api.files.setFileShortcutScope(fileShortcutsActive).catch(() => undefined);
+  }, [fileShortcutsActive]);
+
+  useEffect(() => {
+    return window.api.files.onFileShortcut((shortcut) => performFileShortcut(shortcut));
+  }, [performFileShortcut]);
+
+  useEffect(() => {
+    function onShortcut(event: KeyboardEvent): void {
+      // ⌘C/⌘X/⌘V never reach the renderer on macOS: the Edit menu resolves
+      // them in the main process, which forwards them to `onFileShortcut`.
+      // Move to Trash has no menu item, so it is handled here.
+      if (event.key !== "Backspace" || event.repeat) {
+        return;
+      }
+
+      if (!event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) {
+        return;
+      }
+
+      if (state.phase !== "browsing") {
+        return;
+      }
+
+      event.preventDefault();
+      performFileShortcut("trash");
+    }
+
+    window.addEventListener("keydown", onShortcut);
+
+    return () => {
+      window.removeEventListener("keydown", onShortcut);
+    };
+  }, [state, performFileShortcut]);
 
   const renaming = state.phase === "renaming" ? { entry: state.entry, draft: state.draft } : null;
 
@@ -530,6 +614,7 @@ function App(): React.JSX.Element {
             listing={displayedListing}
             selection={displayedSelection}
             renaming={renaming}
+            cutPaths={cutPaths}
             dimmed={state.phase === "loading"}
             showParent={showParent}
             onSelect={(path, shiftKey) => {

@@ -1,4 +1,4 @@
-import type { DirectoryListing, FileEntry, ListFailure } from "../../shared/files";
+import type { DirectoryListing, FileEntry, ListFailure, ListResult } from "../../shared/files";
 
 export interface Selection {
   paths: string[];
@@ -29,6 +29,7 @@ export type BrowserAction =
   | { type: "draft"; value: string }
   | { type: "renameFailed"; message: string }
   | { type: "cancelRename" }
+  | { type: "changed"; result: ListResult }
   | { type: "clearSelection" };
 
 function single(path: string | null): Selection {
@@ -93,6 +94,54 @@ export function selectionAfterRemoval(entries: FileEntry[], removedPaths: string
 }
 
 export const PARENT_ROW_PATH = "..";
+
+function isVisible(path: string, listing: DirectoryListing): boolean {
+  return path === PARENT_ROW_PATH || listing.entries.some((entry) => entry.path === path);
+}
+
+/** The neighbour to fall back to, unless it was removed by the same change. */
+function survivingNeighbour(
+  previous: DirectoryListing,
+  next: DirectoryListing,
+  removed: string[],
+): string | null {
+  const candidate = selectionAfterRemoval(previous.entries, removed);
+
+  return candidate !== null && isVisible(candidate, next) ? candidate : null;
+}
+
+/**
+ * Keeps as much of the current selection as still exists after an external
+ * change, falling back to the same neighbour rule used for local deletions.
+ */
+export function reconcileSelection(
+  previous: DirectoryListing,
+  next: DirectoryListing,
+  selection: Selection,
+): Selection {
+  const kept = selection.paths.filter((path) => isVisible(path, next));
+
+  if (kept.length === selection.paths.length) {
+    return selection;
+  }
+
+  const active =
+    selection.activePath !== null && isVisible(selection.activePath, next)
+      ? selection.activePath
+      : (kept.at(-1) ?? null);
+  const anchor =
+    selection.anchorPath !== null && isVisible(selection.anchorPath, next)
+      ? selection.anchorPath
+      : active;
+
+  if (kept.length > 0) {
+    return { paths: kept, anchorPath: anchor, activePath: active };
+  }
+
+  const removed = selection.paths.filter((path) => path !== PARENT_ROW_PATH);
+
+  return single(active ?? survivingNeighbour(previous, next, removed));
+}
 
 export function parentPath(path: string): string {
   const trimmed = path.replace(/\/+$/, "");
@@ -216,6 +265,56 @@ export function fileBrowserReducer(state: BrowserState, action: BrowserAction): 
         listing: state.listing,
         selection: single(state.entry.path),
       };
+    }
+
+    case "changed": {
+      if (state.phase === "browsing") {
+        if (!action.result.ok) {
+          return state.listing.path === action.result.error.path
+            ? { phase: "error", path: action.result.error.path, error: action.result.error }
+            : state;
+        }
+
+        const { listing } = action.result;
+
+        if (listing.path !== state.listing.path) {
+          return state;
+        }
+
+        return {
+          phase: "browsing",
+          listing,
+          selection: reconcileSelection(state.listing, listing, state.selection),
+        };
+      }
+
+      if (state.phase === "renaming") {
+        if (!action.result.ok) {
+          return state.listing.path === action.result.error.path
+            ? { phase: "error", path: action.result.error.path, error: action.result.error }
+            : state;
+        }
+
+        const { listing } = action.result;
+
+        if (listing.path !== state.listing.path) {
+          return state;
+        }
+
+        // The item being renamed disappeared (or was renamed) outside the app.
+        if (!listing.entries.some((entry) => entry.path === state.entry.path)) {
+          return {
+            phase: "browsing",
+            listing,
+            selection: single(survivingNeighbour(state.listing, listing, [state.entry.path])),
+          };
+        }
+
+        // Keep the original entry so the rename input isn't reset while typing.
+        return { ...state, listing };
+      }
+
+      return state;
     }
 
     case "clearSelection": {

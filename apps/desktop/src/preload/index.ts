@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer } from "electron";
 import { electronAPI } from "@electron-toolkit/preload";
 import { filesChannel } from "../shared/files";
-import type { FilesApi } from "../shared/files";
+import type { FileShortcut, FilesApi, ListResult } from "../shared/files";
 
 const files: FilesApi = {
   home: () => ipcRenderer.invoke(filesChannel.home),
@@ -19,6 +19,28 @@ const files: FilesApi = {
   trash: (paths) => ipcRenderer.invoke(filesChannel.trash, paths),
   createFolder: (directory) => ipcRenderer.invoke(filesChannel.createFolder, directory),
   copyText: (text) => ipcRenderer.invoke(filesChannel.copyText, text),
+  watch: (path) => ipcRenderer.invoke(filesChannel.watch, path),
+  onChanged: (listener) => {
+    const handler = (_event: Electron.IpcRendererEvent, result: ListResult): void =>
+      listener(result);
+
+    ipcRenderer.on(filesChannel.changed, handler);
+
+    return () => {
+      ipcRenderer.removeListener(filesChannel.changed, handler);
+    };
+  },
+  setFileShortcutScope: (active) => ipcRenderer.invoke(filesChannel.fileShortcutScope, active),
+  onFileShortcut: (listener) => {
+    const handler = (_event: Electron.IpcRendererEvent, shortcut: FileShortcut): void =>
+      listener(shortcut);
+
+    ipcRenderer.on(filesChannel.fileShortcut, handler);
+
+    return () => {
+      ipcRenderer.removeListener(filesChannel.fileShortcut, handler);
+    };
+  },
 };
 
 // Custom APIs for renderer

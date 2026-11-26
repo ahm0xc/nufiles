@@ -46,19 +46,27 @@ export const entryCommandGroups: FileCommandDefinition[][] = [
     { id: "reveal", label: "Reveal in Finder", icon: FolderSearch },
   ],
   [
-    { id: "cut", label: "Cut", icon: Scissors },
-    { id: "copy", label: "Copy", icon: Copy },
+    { id: "cut", label: "Cut", icon: Scissors, shortcut: "⌘X" },
+    { id: "copy", label: "Copy", icon: Copy, shortcut: "⌘C" },
     { id: "duplicate", label: "Duplicate", icon: CopyPlus },
     { id: "rename", label: "Rename", icon: Pencil, shortcut: "↩" },
   ],
   [{ id: "copy-path", label: "Copy Path", icon: Link }],
-  [{ id: "trash", label: "Move to Trash", icon: Trash2, variant: "destructive" }],
+  [
+    {
+      id: "trash",
+      label: "Move to Trash",
+      icon: Trash2,
+      shortcut: "⌘⌫",
+      variant: "destructive",
+    },
+  ],
 ];
 
 export const backgroundCommandGroups: FileCommandDefinition[][] = [
   [
     { id: "new-folder", label: "New Folder", icon: FolderPlus },
-    { id: "paste", label: "Paste", icon: ClipboardPaste },
+    { id: "paste", label: "Paste", icon: ClipboardPaste, shortcut: "⌘V" },
   ],
   [
     { id: "reveal", label: "Reveal in Finder", icon: FolderSearch },

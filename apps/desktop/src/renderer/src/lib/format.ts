@@ -1,3 +1,4 @@
+import { isAppBundleName } from "../../../shared/files";
 import type { EntryKind, FileEntry } from "../../../shared/files";
 
 const sizeUnits = ["KB", "MB", "GB", "TB"];
@@ -70,7 +71,7 @@ export function formatModified(ms: number): string {
 
 export function kindLabel(entry: FileEntry): string {
   if (entry.kind === "directory") {
-    return "Folder";
+    return isAppBundleName(entry.name) ? "Application" : "Folder";
   }
 
   const dot = entry.name.lastIndexOf(".");

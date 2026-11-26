@@ -10,13 +10,14 @@ import {
   createFolder,
   duplicateEntries,
   homeDirectory,
-  listDirectory,
   pasteInto,
   renameEntry,
   setClipboard,
 } from "./files";
 import { readFavorites } from "./favorites";
 import { createThumbnailer } from "./thumbnails";
+import { interceptFileShortcut, setFileShortcutScope } from "./shortcuts";
+import { readListing, unwatchDirectory, watchDirectory } from "./watcher";
 import icon from "../../resources/icon.png?asset";
 
 const execFileAsync = promisify(execFile);
@@ -61,6 +62,12 @@ function createWindow(): void {
     return { action: "deny" };
   });
 
+  // The Edit menu owns ⌘C/⌘X/⌘V on macOS, so they have to be claimed here
+  // before the menu resolves them and the keystroke is lost to the renderer.
+  mainWindow.webContents.on("before-input-event", (event, input) => {
+    interceptFileShortcut(mainWindow.webContents, input, () => event.preventDefault());
+  });
+
   // HMR for renderer base on electron-vite cli.
   // Load the remote URL for development or the local html file for production.
   if (is.dev && process.env["ELECTRON_RENDERER_URL"]) {
@@ -93,7 +100,7 @@ app.whenReady().then(() => {
       ? process.env["NUFILES_START_PATH"]
       : homeDirectory(),
   );
-  ipcMain.handle(filesChannel.list, (_event, path: string) => listDirectory(path));
+  ipcMain.handle(filesChannel.list, (event, path: string) => readListing(event.sender.id, path));
   ipcMain.handle(filesChannel.rename, (_event, path: string, newName: string) =>
     renameEntry(path, newName),
   );
@@ -129,6 +136,17 @@ app.whenReady().then(() => {
   );
   ipcMain.handle(filesChannel.createFolder, (_event, directory: string) => createFolder(directory));
   ipcMain.handle(filesChannel.copyText, (_event, text: string) => clipboard.writeText(text));
+  ipcMain.handle(filesChannel.watch, (event, path: string | null) => {
+    if (path === null) {
+      unwatchDirectory(event.sender);
+      return;
+    }
+
+    watchDirectory(event.sender, path);
+  });
+  ipcMain.handle(filesChannel.fileShortcutScope, (event, active: boolean) =>
+    setFileShortcutScope(event.sender, active),
+  );
 
   createWindow();
 

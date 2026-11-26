@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import type { FileEntry } from "../../shared/files";
-import { selectionAfterRemoval } from "./fileBrowser";
+import type { DirectoryListing, FileEntry } from "../../shared/files";
+import type { BrowserState } from "./fileBrowser";
+import { fileBrowserReducer, selectionAfterRemoval } from "./fileBrowser";
 
 function entries(...names: string[]): FileEntry[] {
   return names.map((name) => ({
@@ -54,5 +55,113 @@ describe("selectionAfterRemoval", () => {
 
   test("selects nothing when no entry matches", () => {
     expect(selectionAfterRemoval(listing, [])).toBeNull();
+  });
+});
+
+describe("fileBrowserReducer changed", () => {
+  const listing: DirectoryListing = { path: "/tmp", entries: entries("a.txt", "b.txt", "c.txt") };
+  const browsing: BrowserState = {
+    phase: "browsing",
+    listing,
+    selection: { paths: [path("b.txt")], anchorPath: path("b.txt"), activePath: path("b.txt") },
+  };
+
+  test("replaces the listing and keeps a still-existing selection", () => {
+    const next: DirectoryListing = {
+      path: "/tmp",
+      entries: [...entries("a.txt", "b.txt"), { ...entries("new.txt")[0], path: path("new.txt") }],
+    };
+    const state = fileBrowserReducer(browsing, {
+      type: "changed",
+      result: { ok: true, listing: next },
+    });
+
+    expect(state).toMatchObject({ phase: "browsing", listing: next });
+    expect(state.phase === "browsing" && state.selection.activePath).toBe(path("b.txt"));
+  });
+
+  test("moves selection to the neighbour when the selected file is deleted externally", () => {
+    const state = fileBrowserReducer(browsing, {
+      type: "changed",
+      result: { ok: true, listing: { path: "/tmp", entries: entries("a.txt", "c.txt") } },
+    });
+
+    expect(state.phase === "browsing" && state.selection.paths).toEqual([path("c.txt")]);
+  });
+
+  test("ignores updates for a different directory", () => {
+    const state = fileBrowserReducer(browsing, {
+      type: "changed",
+      result: { ok: true, listing: { path: "/other", entries: entries("x.txt") } },
+    });
+
+    expect(state).toBe(browsing);
+  });
+
+  test("shows an error when the watched directory disappears", () => {
+    const error = {
+      code: "not-found" as const,
+      path: "/tmp",
+      message: "This folder no longer exists.",
+    };
+    const state = fileBrowserReducer(browsing, {
+      type: "changed",
+      result: { ok: false, error },
+    });
+
+    expect(state).toEqual({ phase: "error", path: "/tmp", error });
+  });
+
+  test("leaves rename mode when the renamed item disappears", () => {
+    const renaming: BrowserState = {
+      phase: "renaming",
+      listing,
+      selection: { paths: [path("b.txt")], anchorPath: path("b.txt"), activePath: path("b.txt") },
+      entry: listing.entries[1],
+      draft: "b",
+      error: null,
+    };
+    const state = fileBrowserReducer(renaming, {
+      type: "changed",
+      result: { ok: true, listing: { path: "/tmp", entries: entries("a.txt", "c.txt") } },
+    });
+
+    expect(state.phase).toBe("browsing");
+    expect(state.phase === "browsing" && state.selection.paths).toEqual([path("c.txt")]);
+  });
+
+  test("selects nothing when the fallback neighbour was removed too", () => {
+    const last: BrowserState = {
+      ...browsing,
+      selection: { paths: [path("c.txt")], anchorPath: path("c.txt"), activePath: path("c.txt") },
+    };
+    const state = fileBrowserReducer(last, {
+      type: "changed",
+      result: { ok: true, listing: { path: "/tmp", entries: [] } },
+    });
+
+    expect(state.phase === "browsing" && state.selection).toEqual({
+      paths: [],
+      anchorPath: null,
+      activePath: null,
+    });
+  });
+
+  test("leaves rename mode without a stale selection when the neighbour is gone too", () => {
+    const renaming: BrowserState = {
+      phase: "renaming",
+      listing,
+      selection: { paths: [path("c.txt")], anchorPath: path("c.txt"), activePath: path("c.txt") },
+      entry: listing.entries[2],
+      draft: "c",
+      error: null,
+    };
+    const state = fileBrowserReducer(renaming, {
+      type: "changed",
+      result: { ok: true, listing: { path: "/tmp", entries: [] } },
+    });
+
+    expect(state.phase).toBe("browsing");
+    expect(state.phase === "browsing" && state.selection.paths).toEqual([]);
   });
 });
