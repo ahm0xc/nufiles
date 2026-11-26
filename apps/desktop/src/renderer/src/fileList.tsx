@@ -2,6 +2,7 @@
 import { useEffect, useRef } from "react";
 import type { DirectoryListing, FileEntry } from "../../shared/files";
 import { PARENT_ROW_PATH } from "./fileBrowser";
+import type { Selection } from "./fileBrowser";
 import { formatModified, formatSize, kindLabel, renameSelectionEnd } from "./lib/format";
 import { fileIconUrl, folderIconUrl } from "./lib/fileIcons";
 
@@ -109,7 +110,8 @@ interface FileRowProps {
   entry: FileEntry;
   selected: boolean;
   renaming: { draft: string } | null;
-  onSelect: (path: string) => void;
+  onSelect: (path: string, shiftKey: boolean) => void;
+  onOpen: () => void;
   onDraft: (value: string) => void;
   onCommit: (value: string) => void;
   onCancel: () => void;
@@ -120,6 +122,7 @@ function FileRow({
   selected,
   renaming,
   onSelect,
+  onOpen,
   onDraft,
   onCommit,
   onCancel,
@@ -136,7 +139,8 @@ function FileRow({
       <div
         role="option"
         aria-selected={selected}
-        onClick={() => onSelect(entry.path)}
+        onClick={(event) => onSelect(entry.path, event.shiftKey)}
+        onDoubleClick={onOpen}
         className={`${rowGrid} h-7 cursor-default rounded-md text-[13px] ${surface}`}
       >
         <div className="flex min-w-0 items-center gap-2">
@@ -173,12 +177,13 @@ function FileRow({
 
 interface FileListProps {
   listing: DirectoryListing;
-  selectedPath: string | null;
+  selection: Selection;
   renaming: { entry: FileEntry; draft: string } | null;
   dimmed: boolean;
   showParent: boolean;
-  onSelect: (path: string) => void;
+  onSelect: (path: string, shiftKey: boolean) => void;
   onOpenParent: () => void;
+  onOpenEntry: (entry: FileEntry) => void;
   onDraft: (value: string) => void;
   onCommit: (value: string) => void;
   onCancel: () => void;
@@ -186,25 +191,26 @@ interface FileListProps {
 
 export function FileList({
   listing,
-  selectedPath,
+  selection,
   renaming,
   dimmed,
   showParent,
   onSelect,
   onOpenParent,
+  onOpenEntry,
   onDraft,
   onCommit,
   onCancel,
 }: FileListProps): React.JSX.Element {
-  const selectedRef = useRef<HTMLDivElement>(null);
+  const activeRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (selectedPath === null) {
+    if (selection.activePath === null) {
       return;
     }
 
-    selectedRef.current?.scrollIntoView({ block: "nearest" });
-  }, [selectedPath]);
+    activeRef.current?.scrollIntoView({ block: "nearest" });
+  }, [selection.activePath]);
 
   const empty = listing.entries.length === 0;
 
@@ -219,7 +225,7 @@ export function FileList({
     );
   }
 
-  const parentSelected = selectedPath === PARENT_ROW_PATH;
+  const parentSelected = selection.paths.includes(PARENT_ROW_PATH);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -230,27 +236,24 @@ export function FileList({
         className={`${empty ? "shrink-0" : "flex-1"} overflow-y-auto py-1 ${dimmed ? "pointer-events-none opacity-60" : ""}`}
       >
         {showParent ? (
-          <div ref={parentSelected ? selectedRef : null}>
+          <div ref={selection.activePath === PARENT_ROW_PATH ? activeRef : null}>
             <ParentRow selected={parentSelected} onOpen={onOpenParent} />
           </div>
         ) : null}
-        {listing.entries.map((entry) => {
-          const active = entry.path === (renaming?.entry.path ?? selectedPath);
-
-          return (
-            <div key={entry.path} ref={active ? selectedRef : null}>
-              <FileRow
-                entry={entry}
-                selected={active}
-                renaming={renaming?.entry.path === entry.path ? renaming : null}
-                onSelect={onSelect}
-                onDraft={onDraft}
-                onCommit={onCommit}
-                onCancel={onCancel}
-              />
-            </div>
-          );
-        })}
+        {listing.entries.map((entry) => (
+          <div key={entry.path} ref={selection.activePath === entry.path ? activeRef : null}>
+            <FileRow
+              entry={entry}
+              selected={selection.paths.includes(entry.path)}
+              renaming={renaming?.entry.path === entry.path ? renaming : null}
+              onSelect={onSelect}
+              onOpen={() => onOpenEntry(entry)}
+              onDraft={onDraft}
+              onCommit={onCommit}
+              onCancel={onCancel}
+            />
+          </div>
+        ))}
       </div>
       {empty ? (
         <div className="flex flex-1 items-center justify-center text-[13px] text-neutral-500">

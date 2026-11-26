@@ -25,10 +25,13 @@ export type ListResult =
   | { ok: true; listing: DirectoryListing }
   | { ok: false; error: ListFailure };
 
+export type OpenResult = { ok: true } | { ok: false; message: string };
+
 export interface FilesApi {
   home(): Promise<string>;
   list(path: string): Promise<ListResult>;
   rename(path: string, newName: string): Promise<void>;
+  openPath(path: string): Promise<OpenResult>;
   openPermissionSettings(): Promise<void>;
 }
 
@@ -39,5 +42,6 @@ export const filesChannel = {
   home: "files:home",
   list: "files:list",
   rename: "files:rename",
+  openPath: "files:openPath",
   openPermissions: "files:openPermissions",
 } as const;

@@ -7,6 +7,7 @@ const files: FilesApi = {
   home: () => ipcRenderer.invoke(filesChannel.home),
   list: (path) => ipcRenderer.invoke(filesChannel.list, path),
   rename: (path, newName) => ipcRenderer.invoke(filesChannel.rename, path, newName),
+  openPath: (path) => ipcRenderer.invoke(filesChannel.openPath, path),
   openPermissionSettings: () => ipcRenderer.invoke(filesChannel.openPermissions),
 };
 

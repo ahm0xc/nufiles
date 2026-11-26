@@ -1,12 +1,19 @@
 import type { DirectoryListing, FileEntry, ListFailure } from "../../shared/files";
 
+export interface Selection {
+  paths: string[];
+  anchorPath: string | null;
+  activePath: string | null;
+}
+
 export type BrowserState =
   | { phase: "loading"; path: string }
   | { phase: "error"; path: string; error: ListFailure }
-  | { phase: "browsing"; listing: DirectoryListing; selectedPath: string | null }
+  | { phase: "browsing"; listing: DirectoryListing; selection: Selection }
   | {
       phase: "renaming";
       listing: DirectoryListing;
+      selection: Selection;
       entry: FileEntry;
       draft: string;
       error: string | null;
@@ -16,15 +23,24 @@ export type BrowserAction =
   | { type: "load"; path: string }
   | { type: "loaded"; listing: DirectoryListing; select: string | null }
   | { type: "failed"; path: string; error: ListFailure }
-  | { type: "select"; delta: number; path?: string }
+  | { type: "select"; path: string }
+  | { type: "extend"; path: string; parentVisible: boolean }
   | { type: "startRename" }
   | { type: "draft"; value: string }
   | { type: "renameFailed"; message: string }
   | { type: "cancelRename" };
 
+function single(path: string | null): Selection {
+  return {
+    paths: path === null ? [] : [path],
+    anchorPath: path,
+    activePath: path,
+  };
+}
+
 function previousSelection(state: BrowserState): string | null {
   if (state.phase === "browsing") {
-    return state.selectedPath;
+    return state.selection.activePath;
   }
 
   if (state.phase === "renaming") {
@@ -36,7 +52,11 @@ function previousSelection(state: BrowserState): string | null {
 
 export function selectedEntry(state: BrowserState): FileEntry | null {
   if (state.phase === "browsing") {
-    return state.listing.entries.find((entry) => entry.path === state.selectedPath) ?? null;
+    const active = state.selection.activePath;
+
+    return active === null
+      ? null
+      : (state.listing.entries.find((entry) => entry.path === active) ?? null);
   }
 
   if (state.phase === "renaming") {
@@ -82,7 +102,7 @@ export function fileBrowserReducer(state: BrowserState, action: BrowserAction): 
         listing.entries[0]?.path ??
         null;
 
-      return { phase: "browsing", listing, selectedPath };
+      return { phase: "browsing", listing, selection: single(selectedPath) };
     }
 
     case "failed":
@@ -93,37 +113,59 @@ export function fileBrowserReducer(state: BrowserState, action: BrowserAction): 
         return state;
       }
 
-      const { entries } = state.listing;
+      const exists =
+        action.path === PARENT_ROW_PATH ||
+        state.listing.entries.some((entry) => entry.path === action.path);
 
-      if (action.path !== undefined) {
-        const exists =
-          action.path === PARENT_ROW_PATH || entries.some((entry) => entry.path === action.path);
-
-        return exists ? { ...state, selectedPath: action.path } : state;
-      }
-
-      if (entries.length === 0) {
-        return state;
-      }
-
-      const current = entries.findIndex((entry) => entry.path === state.selectedPath);
-      const next = Math.min(Math.max(current + action.delta, 0), entries.length - 1);
-
-      return { ...state, selectedPath: entries[next].path };
+      return exists ? { ...state, selection: single(action.path) } : state;
     }
 
-    case "startRename": {
+    case "extend": {
       if (state.phase !== "browsing") {
         return state;
       }
 
-      const entry = state.listing.entries.find((item) => item.path === state.selectedPath);
+      const entries = state.listing.entries.map((entry) => entry.path);
+      const visible = action.parentVisible ? [PARENT_ROW_PATH, ...entries] : entries;
+      const target = visible.indexOf(action.path);
+
+      if (target === -1) {
+        return state;
+      }
+
+      const candidate = state.selection.anchorPath ?? state.selection.activePath;
+      const anchor = candidate !== null && visible.includes(candidate) ? candidate : action.path;
+      const from = visible.indexOf(anchor);
+
+      return {
+        ...state,
+        selection: {
+          paths: visible.slice(Math.min(from, target), Math.max(from, target) + 1),
+          anchorPath: anchor,
+          activePath: action.path,
+        },
+      };
+    }
+
+    case "startRename": {
+      if (state.phase !== "browsing" || state.selection.paths.length !== 1) {
+        return state;
+      }
+
+      const entry = state.listing.entries.find((item) => item.path === state.selection.paths[0]);
 
       if (!entry) {
         return state;
       }
 
-      return { phase: "renaming", listing: state.listing, entry, draft: entry.name, error: null };
+      return {
+        phase: "renaming",
+        listing: state.listing,
+        selection: single(entry.path),
+        entry,
+        draft: entry.name,
+        error: null,
+      };
     }
 
     case "draft": {
@@ -150,7 +192,7 @@ export function fileBrowserReducer(state: BrowserState, action: BrowserAction): 
       return {
         phase: "browsing",
         listing: state.listing,
-        selectedPath: state.entry.path,
+        selection: single(state.entry.path),
       };
     }
   }

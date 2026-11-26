@@ -2,6 +2,7 @@ import { app, shell, BrowserWindow, ipcMain } from "electron";
 import { join } from "node:path";
 import { electronApp, optimizer, is } from "@electron-toolkit/utils";
 import { filesChannel, permissionsSettingsUrl } from "../shared/files";
+import type { OpenResult } from "../shared/files";
 import { homeDirectory, listDirectory, renameEntry } from "./files";
 import icon from "../../resources/icon.png?asset";
 
@@ -56,6 +57,11 @@ app.whenReady().then(() => {
   ipcMain.handle(filesChannel.rename, (_event, path: string, newName: string) =>
     renameEntry(path, newName),
   );
+  ipcMain.handle(filesChannel.openPath, async (_event, path: string): Promise<OpenResult> => {
+    const message = await shell.openPath(path);
+
+    return message === "" ? { ok: true } : { ok: false, message: message || "Could not open file" };
+  });
   ipcMain.handle(filesChannel.openPermissions, () => shell.openExternal(permissionsSettingsUrl));
 
   createWindow();

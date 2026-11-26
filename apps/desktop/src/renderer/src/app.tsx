@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import type { DirectoryListing, ListResult } from "../../shared/files";
-import type { BrowserState } from "./fileBrowser";
+import type { DirectoryListing, FileEntry, ListResult } from "../../shared/files";
+import type { BrowserState, Selection } from "./fileBrowser";
 import {
   fileBrowserReducer,
   isDirectory,
@@ -13,6 +13,8 @@ import { FileList } from "./fileList";
 import { PermissionDialog } from "./permissionDialog";
 
 const initialState: BrowserState = { phase: "loading", path: "" };
+
+const emptySelection: Selection = { paths: [], anchorPath: null, activePath: null };
 
 function childPath(parent: string, name: string): string {
   return parent.endsWith("/") ? `${parent}${name}` : `${parent}/${name}`;
@@ -51,16 +53,18 @@ function App(): React.JSX.Element {
   const requestRef = useRef(0);
   const [retained, setRetained] = useState<{
     listing: DirectoryListing;
-    selectedPath: string | null;
+    selection: Selection;
   } | null>(null);
   const cancelRef = useRef(false);
   const committingRef = useRef(false);
   const [permissionDismissed, setPermissionDismissed] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const load = useCallback(async (path: string, select: string | null): Promise<void> => {
     const request = requestRef.current + 1;
     requestRef.current = request;
     setPermissionDismissed(false);
+    setNotice(null);
     dispatch({ type: "load", path });
 
     let result: ListResult;
@@ -95,7 +99,7 @@ function App(): React.JSX.Element {
       result.listing.entries.length === 0 &&
       showsParentRow(result.listing.path, homeRef.current)
     ) {
-      dispatch({ type: "select", delta: 0, path: PARENT_ROW_PATH });
+      dispatch({ type: "select", path: PARENT_ROW_PATH });
     }
   }, []);
 
@@ -125,7 +129,7 @@ function App(): React.JSX.Element {
 
       committingRef.current = true;
 
-      setRetained({ listing, selectedPath: entry.path });
+      setRetained({ listing, selection: state.selection });
 
       try {
         await window.api.files.rename(entry.path, name);
@@ -144,7 +148,7 @@ function App(): React.JSX.Element {
       const parent = parentPath(state.listing.path);
 
       if (parent !== state.listing.path) {
-        setRetained({ listing: state.listing, selectedPath: state.selectedPath });
+        setRetained({ listing: state.listing, selection: state.selection });
         void load(parent, state.listing.path);
       }
 
@@ -239,33 +243,40 @@ function App(): React.JSX.Element {
 
       const selected = selectedEntry(state);
       const showParent = showsParentRow(state.listing.path, home);
+      const visible = showParent
+        ? [PARENT_ROW_PATH, ...state.listing.entries.map((entry) => entry.path)]
+        : state.listing.entries.map((entry) => entry.path);
+      const active = state.selection.activePath;
 
       switch (event.key) {
         case "ArrowUp":
         case "ArrowDown": {
           event.preventDefault();
-          const delta = event.key === "ArrowDown" ? 1 : -1;
 
-          if (!showParent) {
-            dispatch({ type: "select", delta });
+          if (visible.length === 0) {
             break;
           }
 
-          const paths = [PARENT_ROW_PATH, ...state.listing.entries.map((entry) => entry.path)];
-          const current = paths.indexOf(state.selectedPath ?? PARENT_ROW_PATH);
-          const next = Math.min(Math.max(current + delta, 0), paths.length - 1);
+          const delta = event.key === "ArrowDown" ? 1 : -1;
+          const current = active === null ? 0 : Math.max(visible.indexOf(active), 0);
+          const next = Math.min(Math.max(current + delta, 0), visible.length - 1);
+          const path = visible[next];
 
-          dispatch({ type: "select", delta: 0, path: paths[next] });
+          if (event.shiftKey) {
+            dispatch({ type: "extend", path, parentVisible: showParent });
+          } else {
+            dispatch({ type: "select", path });
+          }
           break;
         }
 
         case "ArrowRight":
-          if (state.selectedPath === PARENT_ROW_PATH) {
+          if (active === PARENT_ROW_PATH) {
             event.preventDefault();
             goUp();
           } else if (selected && isDirectory(selected)) {
             event.preventDefault();
-            setRetained({ listing: state.listing, selectedPath: selected.path });
+            setRetained({ listing: state.listing, selection: state.selection });
             void load(selected.path, null);
           }
           break;
@@ -278,7 +289,11 @@ function App(): React.JSX.Element {
         case "Enter":
           event.preventDefault();
 
-          if (state.selectedPath === PARENT_ROW_PATH) {
+          if (state.selection.paths.length !== 1) {
+            break;
+          }
+
+          if (active === PARENT_ROW_PATH) {
             goUp();
           } else {
             cancelRef.current = false;
@@ -306,11 +321,31 @@ function App(): React.JSX.Element {
         : null;
 
   const displayedSelection =
-    state.phase === "browsing"
-      ? state.selectedPath
-      : state.phase === "renaming"
-        ? state.entry.path
-        : (retained?.selectedPath ?? null);
+    state.phase === "browsing" || state.phase === "renaming"
+      ? state.selection
+      : (retained?.selection ?? emptySelection);
+
+  const openEntry = useCallback(
+    async (entry: FileEntry): Promise<void> => {
+      if (state.phase !== "browsing") {
+        return;
+      }
+
+      if (isDirectory(entry)) {
+        setRetained({ listing: state.listing, selection: state.selection });
+        await load(entry.path, null);
+        return;
+      }
+
+      setNotice(null);
+      const result = await window.api.files.openPath(entry.path);
+
+      if (!result.ok) {
+        setNotice(result.message);
+      }
+    },
+    [state, load],
+  );
 
   const renaming = state.phase === "renaming" ? { entry: state.entry, draft: state.draft } : null;
 
@@ -327,12 +362,19 @@ function App(): React.JSX.Element {
       {displayedListing ? (
         <FileList
           listing={displayedListing}
-          selectedPath={displayedSelection}
+          selection={displayedSelection}
           renaming={renaming}
           dimmed={state.phase === "loading"}
           showParent={showParent}
-          onSelect={(path) => dispatch({ type: "select", delta: 0, path })}
+          onSelect={(path, shiftKey) => {
+            if (shiftKey) {
+              dispatch({ type: "extend", path, parentVisible: showParent });
+            } else {
+              dispatch({ type: "select", path });
+            }
+          }}
           onOpenParent={goUp}
+          onOpenEntry={openEntry}
           onDraft={(value) => dispatch({ type: "draft", value })}
           onCommit={(value) => void commitRename(value)}
           onCancel={cancelRename}
@@ -346,6 +388,8 @@ function App(): React.JSX.Element {
       <div className="flex h-9 shrink-0 items-center gap-3 border-t border-white/5 px-4 font-mono text-[11px] text-neutral-400">
         {barError ? (
           <span className="min-w-0 flex-1 truncate text-red-400">{barError}</span>
+        ) : notice ? (
+          <span className="min-w-0 flex-1 truncate text-red-400">{notice}</span>
         ) : (
           <span dir="rtl" title={barPath} className="min-w-0 flex-1 truncate text-left">
             <span dir="ltr">{displayPath(barPath, home)}</span>
