@@ -1,4 +1,4 @@
-import type { Favorite } from "./favorites";
+import type { AddFavoritesResult, Favorite } from "./favorites";
 import type { ThumbnailRequest, ThumbnailResult } from "./thumbnails";
 
 export type EntryKind = "directory" | "file";
@@ -58,6 +58,15 @@ export interface FilesApi {
   openPermissionSettings(): Promise<void>;
   thumbnail(request: ThumbnailRequest): Promise<ThumbnailResult>;
   favorites(): Promise<Favorite[]>;
+  /** Adds dropped folders to the sidebar at `index`, skipping files and duplicates. */
+  addFavorites(paths: string[], index: number): Promise<AddFavoritesResult>;
+  /** Reorders the sidebar, moving `path` in front of index `toIndex`. */
+  moveFavorite(path: string, toIndex: number): Promise<Favorite[]>;
+  /**
+   * Absolute path of a dropped `File`, or null when it is not backed by a path
+   * on disk (`webUtils.getPathForFile`).
+   */
+  pathForFile(file: unknown): string | null;
   reveal(paths: string[]): Promise<void>;
   openTerminal(path: string): Promise<void>;
   copyPaths(paths: string[], mode: ClipboardMode): Promise<void>;
@@ -96,6 +105,8 @@ export const filesChannel = {
   openPermissions: "files:openPermissions",
   thumbnail: "files:thumbnail",
   favorites: "files:favorites",
+  addFavorites: "files:addFavorites",
+  moveFavorite: "files:moveFavorite",
   reveal: "files:reveal",
   openTerminal: "files:openTerminal",
   copyPaths: "files:copyPaths",

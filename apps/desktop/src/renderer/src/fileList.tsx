@@ -5,6 +5,7 @@ import { PARENT_ROW_PATH } from "./fileBrowser";
 import type { Selection } from "./fileBrowser";
 import { FileContextMenu } from "./fileContextMenu";
 import { dragImageDataUrl } from "./lib/dragImage";
+import { beginDrag } from "./lib/dragSource";
 import { backgroundCommandGroups, entryCommandGroups } from "./lib/fileCommands";
 import type { FileCommandId, MenuTarget } from "./lib/fileCommands";
 import { formatModified, formatSize, kindLabel, renameSelectionEnd } from "./lib/format";
@@ -195,8 +196,11 @@ function FileRow({
             onSelect(entry.path, false);
           }
 
+          const paths = inSelection ? selectionPaths : [entry.path];
+
+          beginDrag(paths);
           window.api.files.startDrag({
-            paths: inSelection ? selectionPaths : [entry.path],
+            paths,
             icon: dragImageDataUrl(entry, thumbnailUrl),
           });
         }}

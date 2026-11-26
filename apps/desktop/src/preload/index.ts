@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from "electron";
+import { contextBridge, ipcRenderer, webUtils } from "electron";
 import { electronAPI } from "@electron-toolkit/preload";
 import { filesChannel } from "../shared/files";
 import type { FileShortcut, FilesApi, ListResult } from "../shared/files";
@@ -11,6 +11,13 @@ const files: FilesApi = {
   openPermissionSettings: () => ipcRenderer.invoke(filesChannel.openPermissions),
   thumbnail: (request) => ipcRenderer.invoke(filesChannel.thumbnail, request),
   favorites: () => ipcRenderer.invoke(filesChannel.favorites),
+  addFavorites: (paths, index) => ipcRenderer.invoke(filesChannel.addFavorites, paths, index),
+  moveFavorite: (path, toIndex) => ipcRenderer.invoke(filesChannel.moveFavorite, path, toIndex),
+  pathForFile: (file) => {
+    const path = webUtils.getPathForFile(file as Parameters<typeof webUtils.getPathForFile>[0]);
+
+    return path === "" ? null : path;
+  },
   reveal: (paths) => ipcRenderer.invoke(filesChannel.reveal, paths),
   openTerminal: (path) => ipcRenderer.invoke(filesChannel.openTerminal, path),
   copyPaths: (paths, mode) => ipcRenderer.invoke(filesChannel.copyPaths, paths, mode),

@@ -196,6 +196,32 @@ function App(): React.JSX.Element {
     [state, load],
   );
 
+  const moveFavorite = useCallback(async (path: string, toIndex: number): Promise<void> => {
+    setNotice(null);
+
+    try {
+      setFavorites(await window.api.files.moveFavorite(path, toIndex));
+    } catch (error) {
+      setNotice(messageOf(error));
+    }
+  }, []);
+
+  const addFavorites = useCallback(async (paths: string[], index: number): Promise<void> => {
+    setNotice(null);
+
+    try {
+      const result = await window.api.files.addFavorites(paths, index);
+
+      if (result.ok) {
+        setFavorites(result.favorites);
+      } else {
+        setNotice(result.message);
+      }
+    } catch (error) {
+      setNotice(messageOf(error));
+    }
+  }, []);
+
   useEffect(() => {
     let active = true;
 
@@ -247,6 +273,20 @@ function App(): React.JSX.Element {
     return window.api.files.onChanged((result) => {
       dispatch({ type: "changed", result });
     });
+  }, []);
+
+  useEffect(() => {
+    // A folder dropped anywhere but the sidebar must not navigate the window to
+    // the file, which is what an unhandled file drop would otherwise do.
+    const prevent = (event: DragEvent): void => event.preventDefault();
+
+    window.addEventListener("dragover", prevent);
+    window.addEventListener("drop", prevent);
+
+    return () => {
+      window.removeEventListener("dragover", prevent);
+      window.removeEventListener("drop", prevent);
+    };
   }, []);
 
   const permissionError =
@@ -604,6 +644,8 @@ function App(): React.JSX.Element {
         activePath={barPath}
         disabled={state.phase === "renaming"}
         onOpen={openFavorite}
+        onMove={moveFavorite}
+        onAddFolders={addFavorites}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
