@@ -62,15 +62,15 @@ function RenameField({
           onCancel();
         }
       }}
-      className="max-w-full min-w-[6ch] select-text rounded bg-transparent px-1 text-[13px] text-white outline-none ring-1 ring-[#0a84ff] [field-sizing:content]"
+      className="max-w-full min-w-[6ch] select-text rounded bg-transparent px-1 text-[13px] text-foreground outline-none ring-1 ring-primary [field-sizing:content]"
     />
   );
 }
 
 function ListHeader(): React.JSX.Element {
   return (
-    <div className="shrink-0 border-b border-white/5 px-1.5">
-      <div className={`${rowGrid} h-7 text-[11px] tracking-wider text-neutral-500 uppercase`}>
+    <div className="shrink-0 border-b border-border px-1.5">
+      <div className={`${rowGrid} h-7 text-[11px] tracking-wider text-muted-foreground uppercase`}>
         <span>Name</span>
         <span className="text-right">Size</span>
         <span>Date Modified</span>
@@ -87,10 +87,10 @@ interface ParentRowProps {
 }
 
 function ParentRow({ selected, shape, onOpen }: ParentRowProps): React.JSX.Element {
-  const secondary = selected ? "text-white/80" : "text-neutral-400";
+  const secondary = selected ? "text-primary-foreground/80" : "text-muted-foreground";
   const surface = selected
-    ? `bg-[#0a84ff] text-white ${shapeClasses[shape]}`
-    : "hover:bg-white/5 rounded-md";
+    ? `bg-primary text-primary-foreground ${shapeClasses[shape]}`
+    : "hover:bg-accent/60 rounded-md";
 
   return (
     <div className="px-1.5">
@@ -141,12 +141,12 @@ function FileRow({
   onCommit,
   onCancel,
 }: FileRowProps): React.JSX.Element {
-  const secondary = selected ? "text-white/80" : "text-neutral-400";
+  const secondary = selected ? "text-primary-foreground/80" : "text-muted-foreground";
   const surface = renaming
-    ? "bg-white/10 rounded-md"
+    ? "bg-muted text-foreground rounded-md"
     : selected
-      ? `bg-[#0a84ff] text-white ${shapeClasses[shape]}`
-      : "hover:bg-white/5 rounded-md";
+      ? `bg-primary text-primary-foreground ${shapeClasses[shape]}`
+      : "hover:bg-accent/60 rounded-md";
 
   return (
     <div className="px-1.5">
@@ -232,7 +232,7 @@ export function FileList({
     return (
       <div className="flex min-h-0 flex-1 flex-col">
         <ListHeader />
-        <div className="flex flex-1 items-center justify-center text-[13px] text-neutral-500">
+        <div className="flex flex-1 items-center justify-center text-[13px] text-muted-foreground">
           This folder is empty
         </div>
       </div>
@@ -292,7 +292,7 @@ export function FileList({
         ))}
       </div>
       {empty ? (
-        <div className="flex flex-1 items-center justify-center text-[13px] text-neutral-500">
+        <div className="flex flex-1 items-center justify-center text-[13px] text-muted-foreground">
           This folder is empty
         </div>
       ) : null}

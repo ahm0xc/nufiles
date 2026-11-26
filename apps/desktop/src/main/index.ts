@@ -1,4 +1,4 @@
-import { app, shell, BrowserWindow, ipcMain } from "electron";
+import { app, shell, BrowserWindow, ipcMain, nativeTheme } from "electron";
 import { join } from "node:path";
 import { electronApp, optimizer, is } from "@electron-toolkit/utils";
 import { filesChannel, permissionsSettingsUrl } from "../shared/files";
@@ -6,12 +6,17 @@ import type { OpenResult } from "../shared/files";
 import { homeDirectory, listDirectory, renameEntry } from "./files";
 import icon from "../../resources/icon.png?asset";
 
+function windowBackgroundColor(): string {
+  return nativeTheme.shouldUseDarkColors ? "#0a0a0a" : "#ffffff";
+}
+
 function createWindow(): void {
   // Create the browser window.
   const mainWindow = new BrowserWindow({
     width: 900,
     height: 670,
     show: false,
+    backgroundColor: windowBackgroundColor(),
     autoHideMenuBar: true,
     ...(process.platform === "linux" ? { icon } : {}),
     webPreferences: {
@@ -19,6 +24,15 @@ function createWindow(): void {
       sandbox: false,
     },
   });
+
+  const syncBackground = () => {
+    if (!mainWindow.isDestroyed()) {
+      mainWindow.setBackgroundColor(windowBackgroundColor());
+    }
+  };
+
+  nativeTheme.on("updated", syncBackground);
+  mainWindow.on("closed", () => nativeTheme.off("updated", syncBackground));
 
   mainWindow.on("ready-to-show", () => {
     mainWindow.show();
@@ -42,6 +56,8 @@ function createWindow(): void {
 // initialization and is ready to create browser windows.
 // Some APIs can only be used after this event occurs.
 app.whenReady().then(() => {
+  nativeTheme.themeSource = "system";
+
   // Set app user model id for windows
   electronApp.setAppUserModelId("me.ahm0xc.nufiles");
 

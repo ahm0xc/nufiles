@@ -2,7 +2,7 @@
 import { useEffect, useRef } from "react";
 
 const buttonClass =
-  "h-8 rounded-md px-3 text-[13px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-900";
+  "h-8 rounded-md px-3 text-[13px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
 
 interface PermissionDialogProps {
   folderName: string;
@@ -24,21 +24,21 @@ export function PermissionDialog({
   }, []);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-8">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-8 dark:bg-black/60">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="permission-dialog-title"
-        className="w-full max-w-[420px] rounded-xl bg-neutral-900 p-5 shadow-2xl ring-1 ring-white/10"
+        className="w-full max-w-[420px] rounded-xl border border-border bg-card p-5 shadow-2xl"
       >
-        <h2 id="permission-dialog-title" className="text-[15px] font-medium text-neutral-100">
+        <h2 id="permission-dialog-title" className="text-[15px] font-medium text-card-foreground">
           Allow access to “{folderName}”?
         </h2>
-        <p className="mt-2 text-[13px] leading-relaxed text-neutral-400">
+        <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
           macOS blocked NuFiles from opening this folder. In System Settings, open Privacy &amp;
           Security → Files and Folders and allow access, then try again.
         </p>
-        <p className="mt-3 text-[11px] leading-relaxed text-neutral-500">
+        <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground/80">
           If NuFiles isn’t listed, allow the app that launched it. In development that is your
           terminal or editor. You may need to restart NuFiles after granting access.
         </p>
@@ -46,14 +46,14 @@ export function PermissionDialog({
           <button
             type="button"
             onClick={onDismiss}
-            className={`${buttonClass} text-neutral-400 hover:text-neutral-200`}
+            className={`${buttonClass} text-muted-foreground hover:text-foreground`}
           >
             Not now
           </button>
           <button
             type="button"
             onClick={onRetry}
-            className={`${buttonClass} border border-white/10 text-neutral-200 hover:bg-white/5`}
+            className={`${buttonClass} border border-border text-foreground hover:bg-accent/60`}
           >
             Try Again
           </button>
@@ -61,7 +61,7 @@ export function PermissionDialog({
             ref={primaryRef}
             type="button"
             onClick={onOpenSettings}
-            className={`${buttonClass} bg-[#0a84ff] font-medium text-white hover:bg-[#0a84ff]/90`}
+            className={`${buttonClass} bg-primary font-medium text-primary-foreground hover:bg-primary/90`}
           >
             Open System Settings
           </button>
