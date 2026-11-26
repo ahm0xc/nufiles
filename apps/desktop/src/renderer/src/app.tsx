@@ -47,6 +47,7 @@ function displayPath(path: string, home: string | null): string {
 function App(): React.JSX.Element {
   const [state, dispatch] = useReducer(fileBrowserReducer, initialState);
   const [home, setHome] = useState<string | null>(null);
+  const homeRef = useRef<string | null>(null);
   const requestRef = useRef(0);
   const [retained, setRetained] = useState<{
     listing: DirectoryListing;
@@ -89,6 +90,13 @@ function App(): React.JSX.Element {
     }
 
     dispatch({ type: "loaded", listing: result.listing, select });
+
+    if (
+      result.listing.entries.length === 0 &&
+      showsParentRow(result.listing.path, homeRef.current)
+    ) {
+      dispatch({ type: "select", delta: 0, path: PARENT_ROW_PATH });
+    }
   }, []);
 
   const cancelRename = useCallback((): void => {
@@ -165,6 +173,7 @@ function App(): React.JSX.Element {
           return;
         }
 
+        homeRef.current = directory;
         setHome(directory);
         void load(directory, null);
       } catch (error) {
