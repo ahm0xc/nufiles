@@ -7,11 +7,28 @@ const iconUrls = import.meta.glob("../assets/fileIcons/*.svg", {
   import: "default",
 }) as Record<string, string>;
 
-function resolve(id: string): string {
-  return (
-    iconUrls[`../assets/fileIcons/${id}.svg`] ?? iconUrls["../assets/fileIcons/file.svg"] ?? ""
-  );
+// The same icons as data URLs, which canvas can draw without tainting.
+const iconSources = import.meta.glob("../assets/fileIcons/*.svg", {
+  eager: true,
+  query: "?inline",
+  import: "default",
+}) as Record<string, string>;
+
+function iconPath(id: string): string {
+  return `../assets/fileIcons/${id}.svg`;
 }
+
+function resolve(id: string): string {
+  return iconUrls[iconPath(id)] ?? iconUrls[iconPath("file")] ?? "";
+}
+
+/** Every icon as an inline SVG data URL, keyed by id. */
+export const fileIconSources: Record<string, string> = Object.fromEntries(
+  Object.entries(iconSources).map(([path, url]) => [
+    path.slice(path.lastIndexOf("/") + 1, -4),
+    url,
+  ]),
+);
 
 export const folderIconUrl = resolve("folder");
 export const appIconUrl = resolve("app");
@@ -166,16 +183,16 @@ const extensionIcons: Record<string, string> = {
   env: "settings",
 };
 
-export function fileIconUrl(entry: FileEntry): string {
+export function fileIconId(entry: FileEntry): string {
   if (entry.kind === "directory") {
-    return isAppBundleName(entry.name) ? appIconUrl : folderIconUrl;
+    return isAppBundleName(entry.name) ? "app" : "folder";
   }
 
   const name = entry.name.toLowerCase();
   const fileNameIcon = fileNameIcons[name];
 
   if (fileNameIcon) {
-    return resolve(fileNameIcon);
+    return fileNameIcon;
   }
 
   const dot = name.lastIndexOf(".");
@@ -184,9 +201,13 @@ export function fileIconUrl(entry: FileEntry): string {
     const extensionIcon = extensionIcons[name.slice(dot + 1)];
 
     if (extensionIcon) {
-      return resolve(extensionIcon);
+      return extensionIcon;
     }
   }
 
-  return resolve("file");
+  return "file";
+}
+
+export function fileIconUrl(entry: FileEntry): string {
+  return resolve(fileIconId(entry));
 }

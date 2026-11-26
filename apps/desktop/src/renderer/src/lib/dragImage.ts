@@ -1,16 +1,16 @@
-import { isAppBundleName } from "../../../shared/files";
 import type { FileEntry } from "../../../shared/files";
-import folderSvgUrl from "../assets/fileIcons/folder.svg?inline";
+import { fileIconId, fileIconSources } from "./fileIcons";
 
 const edge = 64;
 
-let folderIcon: string | null = null;
+const bitmaps = new Map<string, string>();
 
 /**
- * Rasterizes the folder SVG once at startup: `webContents.startDrag` runs in the
- * main process and only takes bitmaps, so the renderer has to hand it a PNG.
+ * Rasterizes an SVG icon into a PNG once at startup: `webContents.startDrag`
+ * runs in the main process and only takes bitmaps, so the renderer has to hand
+ * it a PNG for every row that has no thumbnail.
  */
-async function rasterizeFolderIcon(svgUrl: string): Promise<void> {
+async function rasterizeIcon(id: string, svgUrl: string): Promise<void> {
   const image = new Image();
   image.src = svgUrl;
 
@@ -31,19 +31,26 @@ async function rasterizeFolderIcon(svgUrl: string): Promise<void> {
   }
 
   context.drawImage(image, 0, 0, edge, edge);
-  folderIcon = canvas.toDataURL("image/png");
+  bitmaps.set(id, canvas.toDataURL("image/png"));
 }
 
-void rasterizeFolderIcon(folderSvgUrl);
+async function rasterizeIcons(): Promise<void> {
+  await Promise.all(
+    Object.entries(fileIconSources).map(([id, svgUrl]) => rasterizeIcon(id, svgUrl)),
+  );
+}
+
+void rasterizeIcons();
 
 /**
  * The image under the cursor while dragging: the row's thumbnail when it has
- * one, the folder icon for folders, otherwise null so the app icon is used.
+ * one, otherwise the icon the row shows (folder, video, audio, document, ...),
+ * and null only if neither is ready, so the app icon is used.
  */
 export function dragImageDataUrl(entry: FileEntry, thumbnailUrl: string | null): string | null {
   if (thumbnailUrl?.startsWith("data:image/png")) {
     return thumbnailUrl;
   }
 
-  return entry.kind === "directory" && !isAppBundleName(entry.name) ? folderIcon : null;
+  return bitmaps.get(fileIconId(entry)) ?? null;
 }
