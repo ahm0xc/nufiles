@@ -5,6 +5,7 @@ import { filesChannel, permissionsSettingsUrl } from "../shared/files";
 import type { OpenResult } from "../shared/files";
 import type { ThumbnailRequest } from "../shared/thumbnails";
 import { homeDirectory, listDirectory, renameEntry } from "./files";
+import { readFavorites } from "./favorites";
 import { createThumbnailer } from "./thumbnails";
 import icon from "../../resources/icon.png?asset";
 
@@ -15,11 +16,14 @@ function windowBackgroundColor(): string {
 function createWindow(): void {
   // Create the browser window.
   const mainWindow = new BrowserWindow({
-    width: 900,
+    width: 1080,
     height: 670,
     show: false,
     backgroundColor: windowBackgroundColor(),
     autoHideMenuBar: true,
+    ...(process.platform === "darwin"
+      ? { titleBarStyle: "hidden" as const, trafficLightPosition: { x: 16, y: 14 } }
+      : {}),
     ...(process.platform === "linux" ? { icon } : {}),
     webPreferences: {
       preload: join(__dirname, "../preload/index.js"),
@@ -84,6 +88,7 @@ app.whenReady().then(() => {
   ipcMain.handle(filesChannel.thumbnail, (_event, request: ThumbnailRequest) =>
     thumbnailer.thumbnail(request),
   );
+  ipcMain.handle(filesChannel.favorites, () => readFavorites());
   ipcMain.handle(filesChannel.openPath, async (_event, path: string): Promise<OpenResult> => {
     const message = await shell.openPath(path);
 

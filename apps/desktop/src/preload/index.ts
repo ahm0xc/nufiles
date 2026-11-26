@@ -10,6 +10,7 @@ const files: FilesApi = {
   openPath: (path) => ipcRenderer.invoke(filesChannel.openPath, path),
   openPermissionSettings: () => ipcRenderer.invoke(filesChannel.openPermissions),
   thumbnail: (request) => ipcRenderer.invoke(filesChannel.thumbnail, request),
+  favorites: () => ipcRenderer.invoke(filesChannel.favorites),
 };
 
 // Custom APIs for renderer

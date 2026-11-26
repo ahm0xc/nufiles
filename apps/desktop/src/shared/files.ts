@@ -1,3 +1,4 @@
+import type { Favorite } from "./favorites";
 import type { ThumbnailRequest, ThumbnailResult } from "./thumbnails";
 
 export type EntryKind = "directory" | "file";
@@ -36,6 +37,7 @@ export interface FilesApi {
   openPath(path: string): Promise<OpenResult>;
   openPermissionSettings(): Promise<void>;
   thumbnail(request: ThumbnailRequest): Promise<ThumbnailResult>;
+  favorites(): Promise<Favorite[]>;
 }
 
 export const permissionsSettingsUrl =
@@ -48,4 +50,5 @@ export const filesChannel = {
   openPath: "files:openPath",
   openPermissions: "files:openPermissions",
   thumbnail: "files:thumbnail",
+  favorites: "files:favorites",
 } as const;

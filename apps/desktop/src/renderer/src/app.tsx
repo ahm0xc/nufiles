@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type { DirectoryListing, FileEntry, ListResult } from "../../shared/files";
+import type { Favorite } from "../../shared/favorites";
 import type { BrowserState, Selection } from "./fileBrowser";
 import {
   fileBrowserReducer,
@@ -9,8 +10,10 @@ import {
   selectedEntry,
   showsParentRow,
 } from "./fileBrowser";
+import { CustomTitleBar } from "./customTitleBar";
 import { FileList } from "./fileList";
 import { PermissionDialog } from "./permissionDialog";
+import { Sidebar } from "./sidebar";
 
 const initialState: BrowserState = { phase: "loading", path: "" };
 
@@ -59,6 +62,7 @@ function App(): React.JSX.Element {
   const committingRef = useRef(false);
   const [permissionDismissed, setPermissionDismissed] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [favorites, setFavorites] = useState<Favorite[]>([]);
 
   const load = useCallback(async (path: string, select: string | null): Promise<void> => {
     const request = requestRef.current + 1;
@@ -164,11 +168,37 @@ function App(): React.JSX.Element {
     }
   }, [state, load]);
 
+  const openFavorite = useCallback(
+    (favorite: Favorite): void => {
+      if (state.phase === "renaming") {
+        return;
+      }
+
+      if (state.phase === "browsing") {
+        setRetained({ listing: state.listing, selection: state.selection });
+      }
+
+      void load(favorite.path, null);
+    },
+    [state, load],
+  );
+
   useEffect(() => {
     let active = true;
 
     async function start(): Promise<void> {
       setPermissionDismissed(false);
+
+      void window.api.files
+        .favorites()
+        .then((entries) => {
+          if (active) {
+            setFavorites(entries);
+          }
+
+          return entries;
+        })
+        .catch(() => undefined);
 
       try {
         const directory = await window.api.files.home();
@@ -358,46 +388,57 @@ function App(): React.JSX.Element {
     state.phase === "error" ? state.error.message : state.phase === "renaming" ? state.error : null;
 
   return (
-    <div className="flex h-full flex-col bg-background text-foreground">
-      {displayedListing ? (
-        <FileList
-          listing={displayedListing}
-          selection={displayedSelection}
-          renaming={renaming}
-          dimmed={state.phase === "loading"}
-          showParent={showParent}
-          onSelect={(path, shiftKey) => {
-            if (shiftKey) {
-              dispatch({ type: "extend", path, parentVisible: showParent });
-            } else {
-              dispatch({ type: "select", path });
-            }
-          }}
-          onOpenParent={goUp}
-          onOpenEntry={openEntry}
-          onDraft={(value) => dispatch({ type: "draft", value })}
-          onCommit={(value) => void commitRename(value)}
-          onCancel={cancelRename}
-        />
-      ) : (
-        <div className="flex flex-1 items-center justify-center text-[13px] text-muted-foreground">
-          {state.phase === "loading" ? "Loading..." : null}
-        </div>
-      )}
+    <div className="flex h-full bg-background text-foreground">
+      <Sidebar
+        favorites={favorites}
+        activePath={barPath}
+        disabled={state.phase === "renaming"}
+        onOpen={openFavorite}
+      />
 
-      <div className="flex h-9 shrink-0 items-center gap-3 border-t border-border px-4 font-mono text-[11px] text-muted-foreground">
-        {barError ? (
-          <span className="min-w-0 flex-1 truncate text-destructive">{barError}</span>
-        ) : notice ? (
-          <span className="min-w-0 flex-1 truncate text-destructive">{notice}</span>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <CustomTitleBar />
+
+        {displayedListing ? (
+          <FileList
+            listing={displayedListing}
+            selection={displayedSelection}
+            renaming={renaming}
+            dimmed={state.phase === "loading"}
+            showParent={showParent}
+            onSelect={(path, shiftKey) => {
+              if (shiftKey) {
+                dispatch({ type: "extend", path, parentVisible: showParent });
+              } else {
+                dispatch({ type: "select", path });
+              }
+            }}
+            onOpenParent={goUp}
+            onOpenEntry={openEntry}
+            onDraft={(value) => dispatch({ type: "draft", value })}
+            onCommit={(value) => void commitRename(value)}
+            onCancel={cancelRename}
+          />
         ) : (
-          <span dir="rtl" title={barPath} className="min-w-0 flex-1 truncate text-left">
-            <span dir="ltr">{displayPath(barPath, home)}</span>
-          </span>
+          <div className="flex flex-1 items-center justify-center text-[13px] text-muted-foreground">
+            {state.phase === "loading" ? "Loading..." : null}
+          </div>
         )}
-        {state.phase === "loading" && (
-          <span className="shrink-0 text-muted-foreground">Loading...</span>
-        )}
+
+        <div className="flex h-9 shrink-0 items-center gap-3 border-t border-border px-4 font-mono text-[11px] text-muted-foreground">
+          {barError ? (
+            <span className="min-w-0 flex-1 truncate text-destructive">{barError}</span>
+          ) : notice ? (
+            <span className="min-w-0 flex-1 truncate text-destructive">{notice}</span>
+          ) : (
+            <span dir="rtl" title={barPath} className="min-w-0 flex-1 truncate text-left">
+              <span dir="ltr">{displayPath(barPath, home)}</span>
+            </span>
+          )}
+          {state.phase === "loading" && (
+            <span className="shrink-0 text-muted-foreground">Loading...</span>
+          )}
+        </div>
       </div>
 
       {showPermissionDialog && permissionError ? (
