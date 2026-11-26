@@ -141,7 +141,11 @@ function FileRow({
   onCommit,
   onCancel,
 }: FileRowProps): React.JSX.Element {
-  const secondary = selected ? "text-primary-foreground/80" : "text-muted-foreground";
+  const secondary = renaming
+    ? "text-muted-foreground"
+    : selected
+      ? "text-primary-foreground/80"
+      : "text-muted-foreground";
   const surface = renaming
     ? "bg-muted text-foreground rounded-md"
     : selected
