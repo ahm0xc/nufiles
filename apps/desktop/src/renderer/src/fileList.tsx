@@ -8,6 +8,15 @@ import { fileIconUrl, folderIconUrl } from "./lib/fileIcons";
 
 const rowGrid = "grid grid-cols-[minmax(0,1fr)_6rem_11rem_7rem] items-center gap-3 px-4";
 
+type SelectionShape = "single" | "first" | "middle" | "last";
+
+const shapeClasses: Record<SelectionShape, string> = {
+  single: "rounded-md",
+  first: "rounded-t-md",
+  middle: "rounded-none",
+  last: "rounded-b-md",
+};
+
 interface RenameFieldProps {
   entry: FileEntry;
   draft: string;
@@ -73,12 +82,15 @@ function ListHeader(): React.JSX.Element {
 
 interface ParentRowProps {
   selected: boolean;
+  shape: SelectionShape;
   onOpen: () => void;
 }
 
-function ParentRow({ selected, onOpen }: ParentRowProps): React.JSX.Element {
+function ParentRow({ selected, shape, onOpen }: ParentRowProps): React.JSX.Element {
   const secondary = selected ? "text-white/80" : "text-neutral-400";
-  const surface = selected ? "bg-[#0a84ff] text-white" : "hover:bg-white/5";
+  const surface = selected
+    ? `bg-[#0a84ff] text-white ${shapeClasses[shape]}`
+    : "hover:bg-white/5 rounded-md";
 
   return (
     <div className="px-1.5">
@@ -86,7 +98,7 @@ function ParentRow({ selected, onOpen }: ParentRowProps): React.JSX.Element {
         role="option"
         aria-selected={selected}
         onClick={onOpen}
-        className={`${rowGrid} h-7 cursor-default rounded-md text-[13px] ${surface}`}
+        className={`${rowGrid} h-7 cursor-default text-[13px] ${surface}`}
       >
         <div className="flex min-w-0 items-center gap-2">
           <img
@@ -109,6 +121,7 @@ function ParentRow({ selected, onOpen }: ParentRowProps): React.JSX.Element {
 interface FileRowProps {
   entry: FileEntry;
   selected: boolean;
+  shape: SelectionShape;
   renaming: { draft: string } | null;
   onSelect: (path: string, shiftKey: boolean) => void;
   onOpen: () => void;
@@ -120,6 +133,7 @@ interface FileRowProps {
 function FileRow({
   entry,
   selected,
+  shape,
   renaming,
   onSelect,
   onOpen,
@@ -129,10 +143,10 @@ function FileRow({
 }: FileRowProps): React.JSX.Element {
   const secondary = selected ? "text-white/80" : "text-neutral-400";
   const surface = renaming
-    ? "bg-white/10"
+    ? "bg-white/10 rounded-md"
     : selected
-      ? "bg-[#0a84ff] text-white"
-      : "hover:bg-white/5";
+      ? `bg-[#0a84ff] text-white ${shapeClasses[shape]}`
+      : "hover:bg-white/5 rounded-md";
 
   return (
     <div className="px-1.5">
@@ -141,7 +155,7 @@ function FileRow({
         aria-selected={selected}
         onClick={(event) => onSelect(entry.path, event.shiftKey)}
         onDoubleClick={onOpen}
-        className={`${rowGrid} h-7 cursor-default rounded-md text-[13px] ${surface}`}
+        className={`${rowGrid} h-7 cursor-default text-[13px] ${surface}`}
       >
         <div className="flex min-w-0 items-center gap-2">
           <img
@@ -226,6 +240,23 @@ export function FileList({
   }
 
   const parentSelected = selection.paths.includes(PARENT_ROW_PATH);
+  const visiblePaths = showParent
+    ? [PARENT_ROW_PATH, ...listing.entries.map((entry) => entry.path)]
+    : listing.entries.map((entry) => entry.path);
+  const selectedSet = new Set(selection.paths);
+
+  const shapeFor = (path: string): SelectionShape => {
+    const index = visiblePaths.indexOf(path);
+    const previous = visiblePaths[index - 1];
+    const next = visiblePaths[index + 1];
+    const before = previous !== undefined && selectedSet.has(previous);
+    const after = next !== undefined && selectedSet.has(next);
+
+    if (before && after) return "middle";
+    if (before) return "last";
+    if (after) return "first";
+    return "single";
+  };
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -237,7 +268,11 @@ export function FileList({
       >
         {showParent ? (
           <div ref={selection.activePath === PARENT_ROW_PATH ? activeRef : null}>
-            <ParentRow selected={parentSelected} onOpen={onOpenParent} />
+            <ParentRow
+              selected={parentSelected}
+              shape={shapeFor(PARENT_ROW_PATH)}
+              onOpen={onOpenParent}
+            />
           </div>
         ) : null}
         {listing.entries.map((entry) => (
@@ -245,6 +280,7 @@ export function FileList({
             <FileRow
               entry={entry}
               selected={selection.paths.includes(entry.path)}
+              shape={shapeFor(entry.path)}
               renaming={renaming?.entry.path === entry.path ? renaming : null}
               onSelect={onSelect}
               onOpen={() => onOpenEntry(entry)}
