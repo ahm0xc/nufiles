@@ -14,6 +14,14 @@ import {
 } from "./fileBrowser";
 import { CustomTitleBar } from "./customTitleBar";
 import { FileList } from "./fileList";
+import {
+  canGoBack,
+  canGoForward,
+  emptyHistory,
+  historyTarget,
+  pushHistory,
+} from "./lib/navigationHistory";
+import type { NavigationHistory } from "./lib/navigationHistory";
 import type { FileCommandId, MenuTarget } from "./lib/fileCommands";
 import type { FavoriteCommandId } from "./lib/favoriteCommands";
 import { PermissionDialog } from "./permissionDialog";
@@ -73,53 +81,69 @@ function App(): React.JSX.Element {
   const [notice, setNotice] = useState<string | null>(null);
   const [favorites, setFavorites] = useState<Favorite[]>([]);
   const [cutPaths, setCutPaths] = useState<string[]>([]);
+  const [history, setHistory] = useState<NavigationHistory>(emptyHistory);
+  // Set when a load is a history traversal, so it doesn't push a new entry.
+  const traversingRef = useRef(false);
 
-  const load = useCallback(async (path: string, select: string | null): Promise<void> => {
-    const request = requestRef.current + 1;
-    requestRef.current = request;
-    setPermissionDismissed(false);
-    setNotice(null);
-    dispatch({ type: "load", path });
-    // Watch before reading so changes made while the listing is read are caught.
-    void window.api.files.watch(path).catch(() => undefined);
+  const recordHistory = useCallback((path: string): void => {
+    setHistory((current) => pushHistory(current, path));
+  }, []);
 
-    let result: ListResult;
+  const load = useCallback(
+    async (path: string, select: string | null): Promise<void> => {
+      const record = !traversingRef.current;
+      traversingRef.current = false;
+      const request = requestRef.current + 1;
+      requestRef.current = request;
+      setPermissionDismissed(false);
+      setNotice(null);
+      dispatch({ type: "load", path });
+      // Watch before reading so changes made while the listing is read are caught.
+      void window.api.files.watch(path).catch(() => undefined);
 
-    try {
-      result = await window.api.files.list(path);
-    } catch (error) {
+      let result: ListResult;
+
+      try {
+        result = await window.api.files.list(path);
+      } catch (error) {
+        if (request !== requestRef.current) {
+          return;
+        }
+
+        dispatch({
+          type: "failed",
+          path,
+          error: { code: "unknown", path, message: messageOf(error) },
+        });
+        void window.api.files.watch(null).catch(() => undefined);
+        return;
+      }
+
       if (request !== requestRef.current) {
         return;
       }
 
-      dispatch({
-        type: "failed",
-        path,
-        error: { code: "unknown", path, message: messageOf(error) },
-      });
-      void window.api.files.watch(null).catch(() => undefined);
-      return;
-    }
+      if (!result.ok) {
+        dispatch({ type: "failed", path, error: result.error });
+        void window.api.files.watch(null).catch(() => undefined);
+        return;
+      }
 
-    if (request !== requestRef.current) {
-      return;
-    }
+      dispatch({ type: "loaded", listing: result.listing, select });
 
-    if (!result.ok) {
-      dispatch({ type: "failed", path, error: result.error });
-      void window.api.files.watch(null).catch(() => undefined);
-      return;
-    }
+      if (record) {
+        recordHistory(result.listing.path);
+      }
 
-    dispatch({ type: "loaded", listing: result.listing, select });
-
-    if (
-      result.listing.entries.length === 0 &&
-      showsParentRow(result.listing.path, homeRef.current)
-    ) {
-      dispatch({ type: "select", path: PARENT_ROW_PATH });
-    }
-  }, []);
+      if (
+        result.listing.entries.length === 0 &&
+        showsParentRow(result.listing.path, homeRef.current)
+      ) {
+        dispatch({ type: "select", path: PARENT_ROW_PATH });
+      }
+    },
+    [recordHistory],
+  );
 
   const cancelRename = useCallback((): void => {
     cancelRef.current = true;
@@ -181,6 +205,29 @@ function App(): React.JSX.Element {
       }
     }
   }, [state, load]);
+
+  const travel = useCallback(
+    (delta: number): void => {
+      if (state.phase === "renaming") {
+        return;
+      }
+
+      const target = historyTarget(history, delta);
+
+      if (target === null) {
+        return;
+      }
+
+      traversingRef.current = true;
+      setHistory({ ...history, index: history.index + delta });
+      void load(target, null);
+    },
+    [history, state, load],
+  );
+
+  const goBack = useCallback((): void => travel(-1), [travel]);
+
+  const goForward = useCallback((): void => travel(1), [travel]);
 
   const openFavorite = useCallback(
     (favorite: Favorite): void => {
@@ -646,6 +693,20 @@ function App(): React.JSX.Element {
 
   useEffect(() => {
     function onShortcut(event: KeyboardEvent): void {
+      if (event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
+        if (event.key === "[") {
+          event.preventDefault();
+          goBack();
+          return;
+        }
+
+        if (event.key === "]") {
+          event.preventDefault();
+          goForward();
+          return;
+        }
+      }
+
       // ⌘C/⌘X/⌘V never reach the renderer on macOS: the Edit menu resolves
       // them in the main process, which forwards them to `onFileShortcut`.
       // Move to Trash has no menu item, so it is handled here.
@@ -670,7 +731,7 @@ function App(): React.JSX.Element {
     return () => {
       window.removeEventListener("keydown", onShortcut);
     };
-  }, [state, performFileShortcut]);
+  }, [state, performFileShortcut, goBack, goForward]);
 
   const renaming = state.phase === "renaming" ? { entry: state.entry, draft: state.draft } : null;
 
@@ -696,7 +757,12 @@ function App(): React.JSX.Element {
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <CustomTitleBar />
+        <CustomTitleBar
+          canGoBack={canGoBack(history)}
+          canGoForward={canGoForward(history)}
+          onBack={goBack}
+          onForward={goForward}
+        />
 
         {displayedListing ? (
           <FileList
