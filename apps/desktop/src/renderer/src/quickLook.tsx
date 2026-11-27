@@ -16,7 +16,13 @@ type TextState =
 /** Reports a content's natural size so the window can fit it. */
 type MeasureContent = (width: number, height: number, fit?: boolean) => void;
 
-function TextPreview({ entry }: { entry: FileEntry }): React.JSX.Element {
+function TextPreview({
+  entry,
+  onMeasure,
+}: {
+  entry: FileEntry;
+  onMeasure: MeasureContent;
+}): React.JSX.Element {
   const [text, setText] = useState<TextState>({ phase: "loading" });
 
   useEffect(() => {
@@ -48,23 +54,18 @@ function TextPreview({ entry }: { entry: FileEntry }): React.JSX.Element {
     };
   }, [entry.path]);
 
+  useEffect(() => {
+    if (text.phase === "ready") {
+      onMeasure(760, 600);
+    }
+  }, [text.phase, onMeasure]);
+
   if (text.phase === "loading") {
     return <span className="text-[13px] text-muted-foreground">Loading preview...</span>;
   }
 
   if (text.phase === "error") {
-    return (
-      <div className="flex max-w-md flex-col items-center gap-3 text-center">
-        <img
-          src={fileIconUrl(entry)}
-          alt=""
-          aria-hidden="true"
-          className="size-16"
-          draggable={false}
-        />
-        <span className="text-[13px] text-muted-foreground">{text.message}</span>
-      </div>
-    );
+    return <IconPreview entry={entry} onMeasure={onMeasure} />;
   }
 
   return (
@@ -91,15 +92,7 @@ function ImagePreview({
   const [failed, setFailed] = useState(false);
 
   if (failed) {
-    return (
-      <img
-        src={fileIconUrl(entry)}
-        alt=""
-        aria-hidden="true"
-        className="size-24"
-        draggable={false}
-      />
-    );
+    return <IconPreview entry={entry} onMeasure={onMeasure} />;
   }
 
   return (
@@ -116,8 +109,115 @@ function ImagePreview({
   );
 }
 
-function IconPreview({ entry }: { entry: FileEntry }): React.JSX.Element {
+function VideoPreview({
+  entry,
+  onMeasure,
+}: {
+  entry: FileEntry;
+  onMeasure: MeasureContent;
+}): React.JSX.Element {
+  const [failed, setFailed] = useState(false);
+
+  if (failed) {
+    return <IconPreview entry={entry} onMeasure={onMeasure} />;
+  }
+
+  return (
+    <video
+      key={entry.path}
+      src={previewUrl(entry.path)}
+      controls
+      autoPlay
+      onLoadedMetadata={(event) =>
+        onMeasure(event.currentTarget.videoWidth, event.currentTarget.videoHeight)
+      }
+      onError={() => setFailed(true)}
+      className="max-h-full max-w-full bg-black"
+    />
+  );
+}
+
+function AudioPreview({
+  entry,
+  onMeasure,
+}: {
+  entry: FileEntry;
+  onMeasure: MeasureContent;
+}): React.JSX.Element {
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    if (!failed) {
+      onMeasure(440, 240);
+    }
+  }, [failed, onMeasure]);
+
+  if (failed) {
+    return <IconPreview entry={entry} onMeasure={onMeasure} />;
+  }
+
+  return (
+    <div className="flex w-full max-w-sm flex-col items-center gap-6">
+      <img
+        src={fileIconUrl(entry)}
+        alt=""
+        aria-hidden="true"
+        className="size-20"
+        draggable={false}
+      />
+      <span className="max-w-full truncate text-[14px] font-medium">{entry.name}</span>
+      <audio
+        key={entry.path}
+        src={previewUrl(entry.path)}
+        controls
+        autoPlay
+        onError={() => setFailed(true)}
+        className="w-full"
+      />
+    </div>
+  );
+}
+
+function PdfPreview({
+  entry,
+  onMeasure,
+}: {
+  entry: FileEntry;
+  onMeasure: MeasureContent;
+}): React.JSX.Element {
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    onMeasure(8.5, 11, true);
+  }, [onMeasure]);
+
+  if (failed) {
+    return <IconPreview entry={entry} onMeasure={onMeasure} />;
+  }
+
+  return (
+    <iframe
+      key={entry.path}
+      title={entry.name}
+      src={previewUrl(entry.path)}
+      onError={() => setFailed(true)}
+      className="h-full w-full border-0 bg-white"
+    />
+  );
+}
+
+function IconPreview({
+  entry,
+  onMeasure,
+}: {
+  entry: FileEntry;
+  onMeasure: MeasureContent;
+}): React.JSX.Element {
   const folder = entry.kind === "directory";
+
+  useEffect(() => {
+    onMeasure(420, 300);
+  }, [onMeasure]);
 
   return (
     <div className="flex max-w-full flex-col items-center gap-5 px-6 text-center">
@@ -150,56 +250,20 @@ function PreviewBody({
       return <ImagePreview entry={entry} onMeasure={onMeasure} />;
 
     case "video":
-      return (
-        <video
-          key={entry.path}
-          src={previewUrl(entry.path)}
-          controls
-          autoPlay
-          onLoadedMetadata={(event) =>
-            onMeasure(event.currentTarget.videoWidth, event.currentTarget.videoHeight)
-          }
-          className="max-h-full max-w-full bg-black"
-        />
-      );
+      return <VideoPreview entry={entry} onMeasure={onMeasure} />;
 
     case "audio":
-      return (
-        <div className="flex w-full max-w-sm flex-col items-center gap-6">
-          <img
-            src={fileIconUrl(entry)}
-            alt=""
-            aria-hidden="true"
-            className="size-20"
-            draggable={false}
-          />
-          <span className="max-w-full truncate text-[14px] font-medium">{entry.name}</span>
-          <audio
-            key={entry.path}
-            src={previewUrl(entry.path)}
-            controls
-            autoPlay
-            className="w-full"
-          />
-        </div>
-      );
+      return <AudioPreview entry={entry} onMeasure={onMeasure} />;
 
     case "pdf":
-      return (
-        <iframe
-          key={entry.path}
-          title={entry.name}
-          src={previewUrl(entry.path)}
-          className="h-full w-full border-0 bg-white"
-        />
-      );
+      return <PdfPreview entry={entry} onMeasure={onMeasure} />;
 
     case "text":
-      return <TextPreview entry={entry} />;
+      return <TextPreview entry={entry} onMeasure={onMeasure} />;
 
     case "icon":
     default:
-      return <IconPreview entry={entry} />;
+      return <IconPreview entry={entry} onMeasure={onMeasure} />;
   }
 }
 
@@ -224,18 +288,6 @@ export function QuickLookPanel({ entry, onClose }: QuickLookPanelProps): React.J
 
     window.api.files.setQuickLookContentSize({ width, height, fit, chrome });
   }, []);
-
-  useEffect(() => {
-    if (kind === "text") {
-      measure(760, 600);
-    } else if (kind === "audio") {
-      measure(440, 240);
-    } else if (kind === "icon") {
-      measure(420, 300);
-    } else if (kind === "pdf") {
-      measure(8.5, 11, true);
-    }
-  }, [kind, measure]);
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden rounded-[10px] bg-transparent text-foreground ring-1 ring-black/5 backdrop-blur-2xl dark:ring-white/10">
