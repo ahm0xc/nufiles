@@ -2,6 +2,8 @@ import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { isAppBundle } from "../../shared/files";
 import type { DirectoryListing, FileEntry, FileShortcut, ListResult } from "../../shared/files";
 import type { Favorite } from "../../shared/favorites";
+import { nextSortOrder } from "../../shared/sorting";
+import type { SortKey } from "../../shared/sorting";
 import type { BrowserState, Selection } from "./fileBrowser";
 import {
   fileBrowserReducer,
@@ -602,6 +604,28 @@ function App(): React.JSX.Element {
       ? state.selection
       : (retained?.selection ?? emptySelection);
 
+  const changeSort = useCallback(
+    (key: SortKey): void => {
+      if (state.phase !== "browsing" && state.phase !== "renaming") {
+        return;
+      }
+
+      const path = state.listing.path;
+      const order = nextSortOrder(state.listing.sort, key);
+
+      dispatch({ type: "sort", path, order });
+      void window.api.files
+        .setSortOrder(path, order)
+        // A refresh that was already in flight can still carry the previous
+        // order, so the listing is put back in the new one once it is stored.
+        .then(() => dispatch({ type: "sort", path, order }))
+        .catch((error) => {
+          setNotice(messageOf(error));
+        });
+    },
+    [state],
+  );
+
   const openEntry = useCallback(
     async (entry: FileEntry): Promise<void> => {
       if (state.phase !== "browsing") {
@@ -875,6 +899,7 @@ function App(): React.JSX.Element {
             cutPaths={cutPaths}
             dimmed={state.phase === "loading"}
             showParent={showParent}
+            onSort={changeSort}
             onSelect={(path, shiftKey) => {
               clearTypeAhead();
 

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { DirectoryListing, FileEntry } from "../../shared/files";
+import { defaultSortOrder } from "../../shared/sorting";
 import type { BrowserState } from "./fileBrowser";
 import { fileBrowserReducer, selectionAfterRemoval } from "./fileBrowser";
 
@@ -10,6 +11,7 @@ function entries(...names: string[]): FileEntry[] {
     kind: "file",
     sizeBytes: 1,
     modifiedAtMs: 0,
+    createdAtMs: 0,
   }));
 }
 
@@ -59,7 +61,11 @@ describe("selectionAfterRemoval", () => {
 });
 
 describe("fileBrowserReducer changed", () => {
-  const listing: DirectoryListing = { path: "/tmp", entries: entries("a.txt", "b.txt", "c.txt") };
+  const listing: DirectoryListing = {
+    path: "/tmp",
+    sort: defaultSortOrder,
+    entries: entries("a.txt", "b.txt", "c.txt"),
+  };
   const browsing: BrowserState = {
     phase: "browsing",
     listing,
@@ -69,6 +75,7 @@ describe("fileBrowserReducer changed", () => {
   test("replaces the listing and keeps a still-existing selection", () => {
     const next: DirectoryListing = {
       path: "/tmp",
+      sort: defaultSortOrder,
       entries: [...entries("a.txt", "b.txt"), { ...entries("new.txt")[0], path: path("new.txt") }],
     };
     const state = fileBrowserReducer(browsing, {
@@ -83,7 +90,10 @@ describe("fileBrowserReducer changed", () => {
   test("moves selection to the neighbour when the selected file is deleted externally", () => {
     const state = fileBrowserReducer(browsing, {
       type: "changed",
-      result: { ok: true, listing: { path: "/tmp", entries: entries("a.txt", "c.txt") } },
+      result: {
+        ok: true,
+        listing: { path: "/tmp", sort: defaultSortOrder, entries: entries("a.txt", "c.txt") },
+      },
     });
 
     expect(state.phase === "browsing" && state.selection.paths).toEqual([path("c.txt")]);
@@ -92,7 +102,10 @@ describe("fileBrowserReducer changed", () => {
   test("ignores updates for a different directory", () => {
     const state = fileBrowserReducer(browsing, {
       type: "changed",
-      result: { ok: true, listing: { path: "/other", entries: entries("x.txt") } },
+      result: {
+        ok: true,
+        listing: { path: "/other", sort: defaultSortOrder, entries: entries("x.txt") },
+      },
     });
 
     expect(state).toBe(browsing);
@@ -123,7 +136,10 @@ describe("fileBrowserReducer changed", () => {
     };
     const state = fileBrowserReducer(renaming, {
       type: "changed",
-      result: { ok: true, listing: { path: "/tmp", entries: entries("a.txt", "c.txt") } },
+      result: {
+        ok: true,
+        listing: { path: "/tmp", sort: defaultSortOrder, entries: entries("a.txt", "c.txt") },
+      },
     });
 
     expect(state.phase).toBe("browsing");
@@ -137,7 +153,7 @@ describe("fileBrowserReducer changed", () => {
     };
     const state = fileBrowserReducer(last, {
       type: "changed",
-      result: { ok: true, listing: { path: "/tmp", entries: [] } },
+      result: { ok: true, listing: { path: "/tmp", sort: defaultSortOrder, entries: [] } },
     });
 
     expect(state.phase === "browsing" && state.selection).toEqual({
@@ -158,10 +174,66 @@ describe("fileBrowserReducer changed", () => {
     };
     const state = fileBrowserReducer(renaming, {
       type: "changed",
-      result: { ok: true, listing: { path: "/tmp", entries: [] } },
+      result: { ok: true, listing: { path: "/tmp", sort: defaultSortOrder, entries: [] } },
     });
 
     expect(state.phase).toBe("browsing");
     expect(state.phase === "browsing" && state.selection.paths).toEqual([]);
+  });
+});
+
+describe("fileBrowserReducer sort", () => {
+  const listing: DirectoryListing = {
+    path: "/tmp",
+    sort: defaultSortOrder,
+    entries: entries("a.txt", "b.txt", "c.txt"),
+  };
+  const browsing: BrowserState = {
+    phase: "browsing",
+    listing,
+    selection: { paths: [path("b.txt")], anchorPath: path("b.txt"), activePath: path("b.txt") },
+  };
+
+  test("re-orders the listing and records the new order", () => {
+    const order = { key: "name", direction: "descending" } as const;
+    const state = fileBrowserReducer(browsing, { type: "sort", path: "/tmp", order });
+
+    expect(state.phase === "browsing" && state.listing.sort).toEqual(order);
+    expect(state.phase === "browsing" && state.listing.entries.map((entry) => entry.name)).toEqual([
+      "c.txt",
+      "b.txt",
+      "a.txt",
+    ]);
+  });
+
+  test("keeps the selection while the rows move around", () => {
+    const state = fileBrowserReducer(browsing, {
+      type: "sort",
+      path: "/tmp",
+      order: { key: "name", direction: "descending" },
+    });
+
+    expect(state.phase === "browsing" && state.selection.paths).toEqual([path("b.txt")]);
+  });
+
+  test("does nothing before the listing arrives", () => {
+    const loading: BrowserState = { phase: "loading", path: "/tmp" };
+    const state = fileBrowserReducer(loading, {
+      type: "sort",
+      path: "/tmp",
+      order: { key: "size", direction: "descending" },
+    });
+
+    expect(state).toBe(loading);
+  });
+
+  test("ignores a sort meant for a folder the user already left", () => {
+    const state = fileBrowserReducer(browsing, {
+      type: "sort",
+      path: "/other",
+      order: { key: "size", direction: "descending" },
+    });
+
+    expect(state).toBe(browsing);
   });
 });

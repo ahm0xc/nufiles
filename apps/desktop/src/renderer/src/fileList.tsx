@@ -1,6 +1,9 @@
 /* oxlint-disable jsx-a11y/prefer-tag-over-role, jsx-a11y/interactive-supports-focus, jsx-a11y/click-events-have-key-events -- keyboard-driven listbox; focus stays on the document */
 import { useEffect, useRef } from "react";
+import { ChevronDown, ChevronUp } from "lucide-react";
+import { kindLabel } from "../../shared/files";
 import type { DirectoryListing, FileEntry } from "../../shared/files";
+import type { SortKey, SortOrder } from "../../shared/sorting";
 import { PARENT_ROW_PATH } from "./fileBrowser";
 import type { Selection } from "./fileBrowser";
 import { FileContextMenu } from "./fileContextMenu";
@@ -8,11 +11,11 @@ import { dragImageDataUrl } from "./lib/dragImage";
 import { beginDrag } from "./lib/dragSource";
 import { backgroundCommandGroups, entryCommandGroups } from "./lib/fileCommands";
 import type { FileCommandId, MenuTarget } from "./lib/fileCommands";
-import { formatModified, formatSize, kindLabel, renameSelectionEnd } from "./lib/format";
+import { formatDate, formatSize, renameSelectionEnd } from "./lib/format";
 import { fileIconUrl, folderIconUrl } from "./lib/fileIcons";
 import { useThumbnail } from "./lib/thumbnails";
 
-const rowGrid = "grid grid-cols-[minmax(0,1fr)_6rem_11rem_7rem] items-center gap-3 px-4";
+const rowGrid = "grid grid-cols-[minmax(0,1fr)_6rem_10rem_10rem_7rem] items-center gap-3 px-4";
 
 type SelectionShape = "single" | "first" | "middle" | "last";
 
@@ -73,14 +76,54 @@ function RenameField({
   );
 }
 
-function ListHeader(): React.JSX.Element {
+interface SortColumn {
+  key: SortKey;
+  label: string;
+  align?: "end";
+}
+
+const columns: SortColumn[] = [
+  { key: "name", label: "Name" },
+  { key: "size", label: "Size", align: "end" },
+  { key: "modified", label: "Date Modified" },
+  { key: "created", label: "Date Created" },
+  { key: "kind", label: "Kind" },
+];
+
+interface ListHeaderProps {
+  sort: SortOrder;
+  onSort: (key: SortKey) => void;
+}
+
+/** Column headings sort the folder; the active one shows which way it runs. */
+function ListHeader({ sort, onSort }: ListHeaderProps): React.JSX.Element {
   return (
     <div className="shrink-0 border-b border-border px-1.5">
       <div className={`${rowGrid} h-7 text-[11px] tracking-wider text-muted-foreground`}>
-        <span>Name</span>
-        <span className="text-right">Size</span>
-        <span>Date Modified</span>
-        <span>Kind</span>
+        {columns.map(({ key, label, align }) => {
+          const active = sort.key === key;
+          const Icon = sort.direction === "ascending" ? ChevronUp : ChevronDown;
+          const title = !active
+            ? `Sort by ${label.toLowerCase()}`
+            : sort.direction === "ascending"
+              ? `Sort by ${label.toLowerCase()}, descending`
+              : "Reset to the default order";
+
+          return (
+            <button
+              key={key}
+              type="button"
+              title={title}
+              onClick={() => onSort(key)}
+              className={`flex min-w-0 cursor-default items-center gap-0.5 ${
+                align === "end" ? "justify-end" : ""
+              } ${active ? "text-foreground" : "hover:text-foreground"}`}
+            >
+              <span className="truncate">{label}</span>
+              {active ? <Icon className="size-3 shrink-0" aria-hidden="true" /> : null}
+            </button>
+          );
+        })}
       </div>
     </div>
   );
@@ -119,6 +162,7 @@ function ParentRow({ selected, shape, onOpen }: ParentRowProps): React.JSX.Eleme
           <span className="block min-w-0 truncate">..</span>
         </div>
         <span className={`text-right tabular-nums ${secondary}`}>--</span>
+        <span className={secondary} />
         <span className={secondary} />
         <span className={`truncate ${secondary}`}>Folder</span>
       </div>
@@ -244,7 +288,8 @@ function FileRow({
         <span className={`text-right tabular-nums ${secondary}`}>
           {formatSize(entry.sizeBytes)}
         </span>
-        <span className={`truncate ${secondary}`}>{formatModified(entry.modifiedAtMs)}</span>
+        <span className={`truncate ${secondary}`}>{formatDate(entry.modifiedAtMs)}</span>
+        <span className={`truncate ${secondary}`}>{formatDate(entry.createdAtMs)}</span>
         <span className={`truncate ${secondary}`}>{kindLabel(entry)}</span>
       </div>
     </div>
@@ -272,6 +317,7 @@ interface FileListProps {
   cutPaths: string[];
   dimmed: boolean;
   showParent: boolean;
+  onSort: (key: SortKey) => void;
   onSelect: (path: string, shiftKey: boolean) => void;
   onOpenParent: () => void;
   onOpenEntry: (entry: FileEntry) => void;
@@ -288,6 +334,7 @@ export function FileList({
   cutPaths,
   dimmed,
   showParent,
+  onSort,
   onSelect,
   onOpenParent,
   onOpenEntry,
@@ -324,7 +371,7 @@ export function FileList({
   if (empty && !showParent) {
     return backgroundMenu(
       <div className="flex min-h-0 flex-1 flex-col">
-        <ListHeader />
+        <ListHeader sort={listing.sort} onSort={onSort} />
         <div className="flex flex-1 items-center justify-center text-[13px] text-muted-foreground">
           This folder is empty
         </div>
@@ -357,7 +404,7 @@ export function FileList({
 
   return backgroundMenu(
     <div className="flex min-h-0 flex-1 flex-col">
-      <ListHeader />
+      <ListHeader sort={listing.sort} onSort={onSort} />
       <div
         role="listbox"
         aria-label="Files"

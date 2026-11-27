@@ -3,6 +3,8 @@ import type { Dirent, Stats } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import type { ClipboardMode, DirectoryListing, FileEntry, ListResult } from "../shared/files";
+import { sortEntries } from "../shared/sorting";
+import { readSortOrder } from "./sorting";
 
 export function homeDirectory(): string {
   return homedir();
@@ -21,7 +23,14 @@ async function entryFromDirent(parent: string, dirent: Dirent): Promise<FileEntr
       return null;
     }
 
-    return { name: dirent.name, path, kind: "file", sizeBytes: 0, modifiedAtMs: stats.mtimeMs };
+    return {
+      name: dirent.name,
+      path,
+      kind: "file",
+      sizeBytes: 0,
+      modifiedAtMs: stats.mtimeMs,
+      createdAtMs: stats.birthtimeMs,
+    };
   }
 
   if (stats.isDirectory()) {
@@ -31,6 +40,7 @@ async function entryFromDirent(parent: string, dirent: Dirent): Promise<FileEntr
       kind: "directory",
       sizeBytes: null,
       modifiedAtMs: stats.mtimeMs,
+      createdAtMs: stats.birthtimeMs,
     };
   }
 
@@ -40,15 +50,8 @@ async function entryFromDirent(parent: string, dirent: Dirent): Promise<FileEntr
     kind: "file",
     sizeBytes: stats.size,
     modifiedAtMs: stats.mtimeMs,
+    createdAtMs: stats.birthtimeMs,
   };
-}
-
-function compareEntries(a: FileEntry, b: FileEntry): number {
-  if (a.kind !== b.kind) {
-    return a.kind === "directory" ? -1 : 1;
-  }
-
-  return a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true });
 }
 
 // Stat a bounded number of entries at a time: a watch refresh re-reads the whole
@@ -81,14 +84,15 @@ async function describeEntries(
 export async function readDirectory(path: string): Promise<DirectoryListing> {
   const dirents = await fs.readdir(path, { withFileTypes: true });
   const visible = dirents.filter((dirent) => !dirent.name.startsWith("."));
-  const described = await describeEntries(path, visible);
+  // The stored order is read alongside the entries so a refresh comes back
+  // sorted the way the folder was left.
+  const [described, order] = await Promise.all([
+    describeEntries(path, visible),
+    readSortOrder(path),
+  ]);
+  const entries = described.filter((entry): entry is FileEntry => entry !== null);
 
-  return {
-    path,
-    entries: described
-      .filter((entry): entry is FileEntry => entry !== null)
-      .toSorted(compareEntries),
-  };
+  return { path, sort: order, entries: sortEntries(entries, order) };
 }
 
 export async function listDirectory(path: string): Promise<ListResult> {

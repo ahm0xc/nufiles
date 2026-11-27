@@ -1,4 +1,5 @@
 import type { AddFavoritesResult, Favorite } from "./favorites";
+import type { SortOrder } from "./sorting";
 import type { ThumbnailRequest, ThumbnailResult } from "./thumbnails";
 
 export type EntryKind = "directory" | "file";
@@ -13,6 +14,7 @@ export interface FileEntry {
   kind: EntryKind;
   sizeBytes: number | null;
   modifiedAtMs: number;
+  createdAtMs: number;
 }
 
 /** A directory whose name marks it as an application bundle rather than a folder. */
@@ -22,7 +24,57 @@ export function isAppBundle(entry: FileEntry): boolean {
 
 export interface DirectoryListing {
   path: string;
+  /** The order `entries` are already in, so the list renders without sorting first. */
+  sort: SortOrder;
   entries: FileEntry[];
+}
+
+const kindLabels: Record<string, string> = {
+  png: "PNG image",
+  jpg: "JPEG image",
+  jpeg: "JPEG image",
+  gif: "GIF image",
+  webp: "WebP image",
+  heic: "HEIC image",
+  svg: "SVG image",
+  pdf: "PDF document",
+  md: "Markdown",
+  ts: "TypeScript",
+  tsx: "TypeScript",
+  js: "JavaScript",
+  jsx: "JavaScript",
+  json: "Text file",
+  css: "Text file",
+  html: "Text file",
+  txt: "Text file",
+  zip: "ZIP archive",
+  tar: "Tar archive",
+  gz: "Gzip archive",
+  mp4: "Movie",
+  mov: "Movie",
+  mp3: "Audio",
+  wav: "Audio",
+  sh: "Shell script",
+  yml: "YAML",
+  yaml: "YAML",
+  toml: "TOML",
+};
+
+/** The label the Kind column shows, and what sorting by kind compares. */
+export function kindLabel(entry: FileEntry): string {
+  if (entry.kind === "directory") {
+    return isAppBundleName(entry.name) ? "Application" : "Folder";
+  }
+
+  const dot = entry.name.lastIndexOf(".");
+
+  if (dot <= 0) {
+    return "File";
+  }
+
+  const extension = entry.name.slice(dot + 1).toLowerCase();
+
+  return kindLabels[extension] ?? `${extension.toUpperCase()} file`;
 }
 
 export type ListFailureCode = "permission-denied" | "not-found" | "unknown";
@@ -53,6 +105,11 @@ export interface DragPayload {
 export interface FilesApi {
   home(): Promise<string>;
   list(path: string): Promise<ListResult>;
+  /**
+   * Remembers `order` for this folder alone, so the next visit opens the same
+   * way. Sending the default order forgets the folder instead.
+   */
+  setSortOrder(path: string, order: SortOrder): Promise<void>;
   rename(path: string, newName: string): Promise<void>;
   openPath(path: string): Promise<OpenResult>;
   openPermissionSettings(): Promise<void>;
@@ -104,6 +161,7 @@ export const permissionsSettingsUrl =
 export const filesChannel = {
   home: "files:home",
   list: "files:list",
+  setSortOrder: "files:setSortOrder",
   rename: "files:rename",
   openPath: "files:openPath",
   openPermissions: "files:openPermissions",

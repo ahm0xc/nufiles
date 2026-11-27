@@ -1,4 +1,6 @@
 import type { DirectoryListing, FileEntry, ListFailure, ListResult } from "../../shared/files";
+import type { SortOrder } from "../../shared/sorting";
+import { withSortOrder } from "../../shared/sorting";
 
 export interface Selection {
   paths: string[];
@@ -23,6 +25,7 @@ export type BrowserAction =
   | { type: "load"; path: string }
   | { type: "loaded"; listing: DirectoryListing; select: string | null }
   | { type: "failed"; path: string; error: ListFailure }
+  | { type: "sort"; path: string; order: SortOrder }
   | { type: "select"; path: string }
   | { type: "extend"; path: string; parentVisible: boolean }
   | { type: "startRename" }
@@ -178,6 +181,18 @@ export function fileBrowserReducer(state: BrowserState, action: BrowserAction): 
 
     case "failed":
       return { phase: "error", path: action.path, error: action.error };
+
+    case "sort": {
+      if (state.phase !== "browsing" && state.phase !== "renaming") {
+        return state;
+      }
+
+      if (state.listing.path !== action.path) {
+        return state;
+      }
+
+      return { ...state, listing: withSortOrder(state.listing, action.order) };
+    }
 
     case "select": {
       if (state.phase !== "browsing") {
