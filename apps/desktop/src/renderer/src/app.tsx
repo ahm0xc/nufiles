@@ -849,7 +849,6 @@ function App(): React.JSX.Element {
     <div className="flex h-full bg-background text-foreground">
       <Sidebar
         favorites={favorites}
-        activePath={barPath}
         disabled={state.phase === "renaming"}
         onOpen={openFavorite}
         onMove={moveFavorite}

@@ -33,7 +33,6 @@ function DropSlot({ active }: { active: boolean }): React.JSX.Element {
 
 interface SidebarProps {
   favorites: Favorite[];
-  activePath: string | null;
   disabled: boolean;
   onOpen: (favorite: Favorite) => void;
   onMove: (path: string, toIndex: number) => void;
@@ -44,7 +43,6 @@ interface SidebarProps {
 
 export function Sidebar({
   favorites,
-  activePath,
   disabled,
   onOpen,
   onMove,
@@ -127,7 +125,6 @@ export function Sidebar({
       >
         {favorites.map((favorite, index) => {
           const Icon = icons[favorite.kind];
-          const active = favorite.path === activePath;
 
           return (
             <Fragment key={favorite.path}>
@@ -141,7 +138,6 @@ export function Sidebar({
                   tabIndex={-1}
                   data-favorite-row=""
                   draggable={!disabled}
-                  aria-current={active ? "page" : undefined}
                   onDragStart={(event) => {
                     event.dataTransfer.effectAllowed = "move";
                     event.dataTransfer.setData(favoriteDragType, favorite.path);
@@ -156,11 +152,7 @@ export function Sidebar({
                     // Keep the document focused so file shortcuts keep working.
                     event.currentTarget.blur();
                   }}
-                  className={`flex h-8 shrink-0 items-center gap-2.5 rounded-md px-2.5 text-left text-[13px] outline-none ${
-                    active
-                      ? "bg-sidebar-accent text-sidebar-foreground"
-                      : "text-sidebar-foreground/75 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
-                  }`}
+                  className="flex h-8 shrink-0 items-center gap-2.5 rounded-md px-2.5 text-left text-[13px] text-sidebar-foreground/75 outline-none hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
                 >
                   <Icon className="size-4 shrink-0" strokeWidth={1.75} />
                   <span className="truncate">{favorite.label}</span>
