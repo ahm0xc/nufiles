@@ -24,6 +24,8 @@ import {
 import type { NavigationHistory } from "./lib/navigationHistory";
 import type { FileCommandId, MenuTarget } from "./lib/fileCommands";
 import type { FavoriteCommandId } from "./lib/favoriteCommands";
+import { typeAheadAppend, typeAheadBackspace } from "./lib/typeAhead";
+import type { TypeAheadState } from "./lib/typeAhead";
 import { PermissionDialog } from "./permissionDialog";
 import { Sidebar } from "./sidebar";
 
@@ -66,11 +68,33 @@ function displayPath(path: string, home: string | null): string {
   return path;
 }
 
+function isTextInput(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLInputElement ||
+    target instanceof HTMLTextAreaElement ||
+    (target instanceof HTMLElement && target.isContentEditable)
+  );
+}
+
+/**
+ * The character a type-ahead search consumes, or null for navigation keys,
+ * auto-repeat and input-method composition.
+ */
+function typeAheadCharacter(event: KeyboardEvent): string | null {
+  if (event.isComposing || event.repeat || [...event.key].length !== 1) {
+    return null;
+  }
+
+  return event.key;
+}
+
 function App(): React.JSX.Element {
   const [state, dispatch] = useReducer(fileBrowserReducer, initialState);
   const [home, setHome] = useState<string | null>(null);
   const homeRef = useRef<string | null>(null);
   const requestRef = useRef(0);
+  // Typed keys accumulate here so rapid letters narrow the same search.
+  const typeAheadRef = useRef<TypeAheadState | null>(null);
   const [retained, setRetained] = useState<{
     listing: DirectoryListing;
     selection: Selection;
@@ -89,8 +113,13 @@ function App(): React.JSX.Element {
     setHistory((current) => pushHistory(current, path));
   }, []);
 
+  const clearTypeAhead = useCallback((): void => {
+    typeAheadRef.current = null;
+  }, []);
+
   const load = useCallback(
     async (path: string, select: string | null): Promise<void> => {
+      clearTypeAhead();
       const record = !traversingRef.current;
       traversingRef.current = false;
       const request = requestRef.current + 1;
@@ -142,13 +171,14 @@ function App(): React.JSX.Element {
         dispatch({ type: "select", path: PARENT_ROW_PATH });
       }
     },
-    [recordHistory],
+    [recordHistory, clearTypeAhead],
   );
 
   const cancelRename = useCallback((): void => {
     cancelRef.current = true;
+    clearTypeAhead();
     dispatch({ type: "cancelRename" });
-  }, []);
+  }, [clearTypeAhead]);
 
   const commitRename = useCallback(
     async (value: string): Promise<void> => {
@@ -381,6 +411,17 @@ function App(): React.JSX.Element {
     };
   }, []);
 
+  useEffect(() => {
+    // A search that spans a focus change would resume somewhere unexpected.
+    const clear = (): void => clearTypeAhead();
+
+    window.addEventListener("blur", clear);
+
+    return () => {
+      window.removeEventListener("blur", clear);
+    };
+  }, [clearTypeAhead]);
+
   const permissionError =
     state.phase === "error" && state.error.code === "permission-denied" ? state.error : null;
   const showPermissionDialog = permissionError !== null && !permissionDismissed;
@@ -393,6 +434,10 @@ function App(): React.JSX.Element {
           setPermissionDismissed(true);
         }
 
+        return;
+      }
+
+      if (isTextInput(event.target)) {
         return;
       }
 
@@ -433,6 +478,7 @@ function App(): React.JSX.Element {
         case "ArrowUp":
         case "ArrowDown": {
           event.preventDefault();
+          clearTypeAhead();
 
           if (visible.length === 0) {
             break;
@@ -469,6 +515,7 @@ function App(): React.JSX.Element {
 
         case "Enter":
           event.preventDefault();
+          clearTypeAhead();
 
           if (state.selection.paths.length !== 1) {
             break;
@@ -482,8 +529,57 @@ function App(): React.JSX.Element {
           }
           break;
 
-        default:
+        case "Escape":
+          if (typeAheadRef.current !== null) {
+            event.preventDefault();
+            clearTypeAhead();
+          }
           break;
+
+        case "Backspace": {
+          const names = state.listing.entries.map((entry) => entry.name);
+          const activeIndex = state.listing.entries.findIndex((entry) => entry.path === active);
+          const outcome = typeAheadBackspace(typeAheadRef.current, names, activeIndex, Date.now());
+
+          if (outcome === null) {
+            break;
+          }
+
+          event.preventDefault();
+          typeAheadRef.current = outcome.state;
+
+          if (outcome.index !== null) {
+            dispatch({ type: "select", path: state.listing.entries[outcome.index].path });
+          }
+          break;
+        }
+
+        default: {
+          const character = typeAheadCharacter(event);
+
+          if (character === null) {
+            break;
+          }
+
+          event.preventDefault();
+
+          const names = state.listing.entries.map((entry) => entry.name);
+          const activeIndex = state.listing.entries.findIndex((entry) => entry.path === active);
+          const outcome = typeAheadAppend(
+            typeAheadRef.current,
+            character,
+            names,
+            activeIndex,
+            Date.now(),
+          );
+
+          typeAheadRef.current = outcome.state;
+
+          if (outcome.index !== null) {
+            dispatch({ type: "select", path: state.listing.entries[outcome.index].path });
+          }
+          break;
+        }
       }
     }
 
@@ -492,7 +588,7 @@ function App(): React.JSX.Element {
     return () => {
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [state, load, cancelRename, showPermissionDialog, goUp, home]);
+  }, [state, load, cancelRename, showPermissionDialog, goUp, home, clearTypeAhead]);
 
   const displayedListing =
     state.phase === "browsing" || state.phase === "renaming"
@@ -693,6 +789,10 @@ function App(): React.JSX.Element {
 
   useEffect(() => {
     function onShortcut(event: KeyboardEvent): void {
+      if (isTextInput(event.target)) {
+        return;
+      }
+
       if (event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
         if (event.key === "[") {
           event.preventDefault();
@@ -777,6 +877,8 @@ function App(): React.JSX.Element {
             dimmed={state.phase === "loading"}
             showParent={showParent}
             onSelect={(path, shiftKey) => {
+              clearTypeAhead();
+
               if (shiftKey) {
                 dispatch({ type: "extend", path, parentVisible: showParent });
               } else {
