@@ -367,21 +367,25 @@ export function QuickLookWindow(): React.JSX.Element {
       }
 
       if (event.key === " " || event.key === "Escape") {
+        // Capture phase plus stopPropagation means a focused button, media
+        // control, text field or PDF viewer never sees the key first.
         event.preventDefault();
+        event.stopPropagation();
         window.api.files.closeQuickLook();
         return;
       }
 
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         event.preventDefault();
+        event.stopPropagation();
         window.api.files.navigateQuickLook(event.key === "ArrowDown" ? "down" : "up");
       }
     }
 
-    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, true);
 
     return () => {
-      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keydown", onKeyDown, true);
     };
   }, []);
 

@@ -215,6 +215,23 @@ function createWindow(ownerContents: Electron.WebContents): BrowserWindow {
   presented = false;
   pendingPresent = false;
 
+  win.webContents.on("before-input-event", (event, input) => {
+    // Catch Space/Escape at the WebContents level so it also works while focus
+    // is inside the PDF viewer or a native media control.
+    if (input.type !== "keyDown" || input.isAutoRepeat) {
+      return;
+    }
+
+    if (input.meta || input.control || input.alt) {
+      return;
+    }
+
+    if (input.key === " " || input.code === "Space" || input.key === "Escape") {
+      event.preventDefault();
+      hideQuickLook();
+    }
+  });
+
   win.webContents.once("did-finish-load", () => {
     if (previewWindow !== win) {
       return;
