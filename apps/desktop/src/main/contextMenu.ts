@@ -21,6 +21,8 @@ export function showContextMenu(
           label: command.label,
           enabled: command.enabled,
           ...(command.accelerator === undefined ? {} : { accelerator: command.accelerator }),
+          ...(command.type === undefined ? {} : { type: command.type }),
+          ...(command.checked === undefined ? {} : { checked: command.checked }),
           click: () => {
             picked = command.id;
           },

@@ -4,6 +4,8 @@ import type { DirectoryListing, FileEntry, FileShortcut, ListResult } from "../.
 import type { Favorite } from "../../shared/favorites";
 import { nextSortOrder } from "../../shared/sorting";
 import type { SortKey } from "../../shared/sorting";
+import { defaultColumns, toggleColumn } from "../../shared/columns";
+import type { ColumnKey, Columns } from "../../shared/columns";
 import type { BrowserState, Selection } from "./fileBrowser";
 import {
   fileBrowserReducer,
@@ -106,6 +108,7 @@ function App(): React.JSX.Element {
   const [permissionDismissed, setPermissionDismissed] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [favorites, setFavorites] = useState<Favorite[]>([]);
+  const [columns, setColumns] = useState<Columns>(defaultColumns);
   const [cutPaths, setCutPaths] = useState<string[]>([]);
   const [history, setHistory] = useState<NavigationHistory>(emptyHistory);
   // Set when a load is a history traversal, so it doesn't push a new entry.
@@ -360,6 +363,17 @@ function App(): React.JSX.Element {
           }
 
           return entries;
+        })
+        .catch(() => undefined);
+
+      void window.api.files
+        .columns()
+        .then((stored) => {
+          if (active) {
+            setColumns(stored);
+          }
+
+          return stored;
         })
         .catch(() => undefined);
 
@@ -624,6 +638,18 @@ function App(): React.JSX.Element {
         });
     },
     [state],
+  );
+
+  const changeColumns = useCallback(
+    (key: ColumnKey): void => {
+      const next = toggleColumn(columns, key);
+
+      setColumns(next);
+      void window.api.files.setColumns(next).catch((error) => {
+        setNotice(messageOf(error));
+      });
+    },
+    [columns],
   );
 
   const openEntry = useCallback(
@@ -899,7 +925,9 @@ function App(): React.JSX.Element {
             cutPaths={cutPaths}
             dimmed={state.phase === "loading"}
             showParent={showParent}
+            columns={columns}
             onSort={changeSort}
+            onToggleColumn={changeColumns}
             onSelect={(path, shiftKey) => {
               clearTypeAhead();
 

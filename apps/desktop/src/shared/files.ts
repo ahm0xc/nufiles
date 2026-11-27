@@ -1,3 +1,4 @@
+import type { Columns } from "./columns";
 import type { AddFavoritesResult, Favorite } from "./favorites";
 import type { SortOrder } from "./sorting";
 import type { ThumbnailRequest, ThumbnailResult } from "./thumbnails";
@@ -109,6 +110,10 @@ export interface ContextMenuCommand {
   enabled: boolean;
   /** Electron accelerator string shown beside the label, such as "Cmd+X". */
   accelerator?: string;
+  /** A checkbox shows a tick instead of running straight away. */
+  type?: "checkbox";
+  /** Whether a checkbox command is ticked; ignored by plain commands. */
+  checked?: boolean;
 }
 
 /** One separator-delimited block of commands. */
@@ -129,6 +134,9 @@ export interface FilesApi {
    * way. Sending the default order forgets the folder instead.
    */
   setSortOrder(path: string, order: SortOrder): Promise<void>;
+  /** The columns every folder shows, as last set by the user. */
+  columns(): Promise<Columns>;
+  setColumns(columns: Columns): Promise<void>;
   rename(path: string, newName: string): Promise<void>;
   openPath(path: string): Promise<OpenResult>;
   openPermissionSettings(): Promise<void>;
@@ -186,6 +194,8 @@ export const filesChannel = {
   home: "files:home",
   list: "files:list",
   setSortOrder: "files:setSortOrder",
+  columns: "files:columns",
+  setColumns: "files:setColumns",
   rename: "files:rename",
   openPath: "files:openPath",
   openPermissions: "files:openPermissions",

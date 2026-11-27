@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { isDocumentName } from "../../../shared/documents";
 import { isAppBundleName } from "../../../shared/files";
 import { isImageName } from "../../../shared/images";
 import type { FileEntry } from "../../../shared/files";
@@ -111,7 +112,7 @@ export function useThumbnail(
   }, []);
   const wanted =
     entry.kind === "file"
-      ? isImageName(entry.name) || isVideoName(entry.name)
+      ? isImageName(entry.name) || isVideoName(entry.name) || isDocumentName(entry.name)
       : isAppBundleName(entry.name);
 
   if (activeIdentity !== identity) {

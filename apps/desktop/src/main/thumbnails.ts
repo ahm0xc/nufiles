@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { promises as fs } from "node:fs";
 import { join } from "node:path";
 import { nativeImage } from "electron";
+import { isDocumentName } from "../shared/documents";
 import { isAppBundleName } from "../shared/files";
 import { isImageName } from "../shared/images";
 import { thumbnailIdentity } from "../shared/thumbnails";
@@ -21,7 +22,7 @@ function validRequest(request: ThumbnailRequest): boolean {
 }
 
 function isThumbnailable(path: string): boolean {
-  return isImageName(path) || isVideoName(path) || isAppBundleName(path);
+  return isImageName(path) || isVideoName(path) || isDocumentName(path) || isAppBundleName(path);
 }
 
 function dataUrlOf(png: Buffer): string {

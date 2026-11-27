@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { kindLabel } from "../../shared/files";
 import type { DirectoryListing, FileEntry } from "../../shared/files";
+import type { ColumnKey, Columns } from "../../shared/columns";
 import type { SortKey, SortOrder } from "../../shared/sorting";
 import { PARENT_ROW_PATH } from "./fileBrowser";
 import type { Selection } from "./fileBrowser";
@@ -19,7 +20,7 @@ import { formatDate, formatSize, renameSelectionEnd } from "./lib/format";
 import { fileIconUrl, folderIconUrl } from "./lib/fileIcons";
 import { useThumbnail } from "./lib/thumbnails";
 
-const rowGrid = "grid grid-cols-[minmax(0,1fr)_6rem_10rem_10rem_7rem] items-center gap-3 px-4";
+const rowGrid = "grid items-center gap-3 px-4";
 
 type SelectionShape = "single" | "first" | "middle" | "last";
 
@@ -80,31 +81,67 @@ function RenameField({
   );
 }
 
-interface SortColumn {
-  key: SortKey;
+interface ColumnDefinition {
+  key: ColumnKey;
   label: string;
+  /** CSS track width, wide enough for the heading and its value. */
+  width: string;
   align?: "end";
 }
 
-const columns: SortColumn[] = [
-  { key: "name", label: "Name" },
-  { key: "size", label: "Size", align: "end" },
-  { key: "modified", label: "Date Modified" },
-  { key: "created", label: "Date Created" },
-  { key: "kind", label: "Kind" },
+const columnDefinitions: ColumnDefinition[] = [
+  { key: "name", label: "Name", width: "minmax(0,1fr)" },
+  { key: "size", label: "Size", width: "6rem", align: "end" },
+  { key: "modified", label: "Date Modified", width: "10rem" },
+  { key: "created", label: "Date Created", width: "10rem" },
+  { key: "kind", label: "Kind", width: "7rem" },
 ];
+
+function visibleColumns(columns: Columns): ColumnDefinition[] {
+  return columnDefinitions.filter((column) => columns[column.key]);
+}
+
+function gridTemplate(visible: ColumnDefinition[]): string {
+  return visible.map((column) => column.width).join(" ");
+}
 
 interface ListHeaderProps {
   sort: SortOrder;
+  columns: Columns;
   onSort: (key: SortKey) => void;
+  onToggleColumn: (key: ColumnKey) => void;
 }
 
-/** Column headings sort the folder; the active one shows which way it runs. */
-function ListHeader({ sort, onSort }: ListHeaderProps): React.JSX.Element {
+/**
+ * Column headings sort the folder; the active one shows which way it runs.
+ * Right-clicking the header picks which columns the list shows.
+ */
+function ListHeader({ sort, columns, onSort, onToggleColumn }: ListHeaderProps): React.JSX.Element {
+  const visible = visibleColumns(columns);
+
+  const columnMenu = (event: React.MouseEvent): void => {
+    openCommandMenu(
+      event,
+      [
+        columnDefinitions.map(({ key, label }) => ({
+          id: key,
+          label,
+          type: "checkbox" as const,
+          checked: columns[key],
+        })),
+      ],
+      onToggleColumn,
+      (key) => key === "name",
+    );
+  };
+
   return (
-    <div className="shrink-0 border-b border-border px-1.5">
-      <div className={`${rowGrid} h-7 text-[11px] tracking-wider text-muted-foreground`}>
-        {columns.map(({ key, label, align }) => {
+    <div className="shrink-0 border-b border-border px-1.5" onContextMenu={columnMenu}>
+      <div
+        className={`${rowGrid} h-7 text-[11px] tracking-wider text-muted-foreground`}
+        style={{ gridTemplateColumns: gridTemplate(visible) }}
+      >
+        {visible.map(({ key, label, align }) => {
           const active = sort.key === key;
           const Icon = sort.direction === "ascending" ? ChevronUp : ChevronDown;
           const title = !active
@@ -136,10 +173,11 @@ function ListHeader({ sort, onSort }: ListHeaderProps): React.JSX.Element {
 interface ParentRowProps {
   selected: boolean;
   shape: SelectionShape;
+  columns: Columns;
   onOpen: () => void;
 }
 
-function ParentRow({ selected, shape, onOpen }: ParentRowProps): React.JSX.Element {
+function ParentRow({ selected, shape, columns, onOpen }: ParentRowProps): React.JSX.Element {
   const secondary = selected ? "text-primary-foreground/80" : "text-muted-foreground";
   const surface = selected
     ? `bg-primary text-primary-foreground ${shapeClasses[shape]}`
@@ -152,6 +190,7 @@ function ParentRow({ selected, shape, onOpen }: ParentRowProps): React.JSX.Eleme
         aria-selected={selected}
         onClick={onOpen}
         className={`${rowGrid} h-9 cursor-default text-[13px] ${surface}`}
+        style={{ gridTemplateColumns: gridTemplate(visibleColumns(columns)) }}
       >
         <div className="flex min-w-0 items-center gap-2">
           <div className="flex size-7 shrink-0 items-center justify-center">
@@ -165,10 +204,10 @@ function ParentRow({ selected, shape, onOpen }: ParentRowProps): React.JSX.Eleme
           </div>
           <span className="block min-w-0 truncate">..</span>
         </div>
-        <span className={`text-right tabular-nums ${secondary}`}>--</span>
-        <span className={secondary} />
-        <span className={secondary} />
-        <span className={`truncate ${secondary}`}>Folder</span>
+        {columns.size ? <span className={`text-right tabular-nums ${secondary}`}>--</span> : null}
+        {columns.modified ? <span className={secondary} /> : null}
+        {columns.created ? <span className={secondary} /> : null}
+        {columns.kind ? <span className={`truncate ${secondary}`}>Folder</span> : null}
       </div>
     </div>
   );
@@ -181,6 +220,7 @@ interface FileRowProps {
   renaming: { draft: string } | null;
   cut: boolean;
   menu: boolean;
+  columns: Columns;
   selectionEntries: FileEntry[];
   onMenuCommand: (id: FileCommandId, target: MenuTarget) => void;
   onSelect: (path: string, shiftKey: boolean) => void;
@@ -197,6 +237,7 @@ function FileRow({
   renaming,
   cut,
   menu,
+  columns,
   selectionEntries,
   onMenuCommand,
   onSelect,
@@ -267,13 +308,14 @@ function FileRow({
           });
         }}
         className={`${rowGrid} h-9 cursor-default text-[13px] ${surface} ${cut && !renaming ? "opacity-60" : ""}`}
+        style={{ gridTemplateColumns: gridTemplate(visibleColumns(columns)) }}
       >
         <div className="flex min-w-0 items-center gap-2">
           <div ref={targetRef} className="flex size-7 shrink-0 items-center justify-center">
             {thumbnailUrl ? (
               <img
                 src={thumbnailUrl}
-                className="size-7 rounded-[5px] object-cover ring-1 ring-border/50"
+                className="max-h-7 max-w-7 rounded-[5px] object-contain ring-1 ring-border/50"
                 decoding="async"
                 draggable={false}
                 alt=""
@@ -303,12 +345,18 @@ function FileRow({
             <span className="block min-w-0 truncate">{entry.name}</span>
           )}
         </div>
-        <span className={`text-right tabular-nums ${secondary}`}>
-          {formatSize(entry.sizeBytes)}
-        </span>
-        <span className={`truncate ${secondary}`}>{formatDate(entry.modifiedAtMs)}</span>
-        <span className={`truncate ${secondary}`}>{formatDate(entry.createdAtMs)}</span>
-        <span className={`truncate ${secondary}`}>{kindLabel(entry)}</span>
+        {columns.size ? (
+          <span className={`text-right tabular-nums ${secondary}`}>
+            {formatSize(entry.sizeBytes)}
+          </span>
+        ) : null}
+        {columns.modified ? (
+          <span className={`truncate ${secondary}`}>{formatDate(entry.modifiedAtMs)}</span>
+        ) : null}
+        {columns.created ? (
+          <span className={`truncate ${secondary}`}>{formatDate(entry.createdAtMs)}</span>
+        ) : null}
+        {columns.kind ? <span className={`truncate ${secondary}`}>{kindLabel(entry)}</span> : null}
       </div>
     </div>
   );
@@ -321,7 +369,9 @@ interface FileListProps {
   cutPaths: string[];
   dimmed: boolean;
   showParent: boolean;
+  columns: Columns;
   onSort: (key: SortKey) => void;
+  onToggleColumn: (key: ColumnKey) => void;
   onSelect: (path: string, shiftKey: boolean) => void;
   onOpenParent: () => void;
   onOpenEntry: (entry: FileEntry) => void;
@@ -338,7 +388,9 @@ export function FileList({
   cutPaths,
   dimmed,
   showParent,
+  columns,
   onSort,
+  onToggleColumn,
   onSelect,
   onOpenParent,
   onOpenEntry,
@@ -372,7 +424,12 @@ export function FileList({
   if (empty && !showParent) {
     return (
       <div className="flex min-h-0 flex-1 flex-col" onContextMenu={backgroundContextMenu}>
-        <ListHeader sort={listing.sort} onSort={onSort} />
+        <ListHeader
+          sort={listing.sort}
+          columns={columns}
+          onSort={onSort}
+          onToggleColumn={onToggleColumn}
+        />
         <div className="flex flex-1 items-center justify-center text-[13px] text-muted-foreground">
           This folder is empty
         </div>
@@ -404,7 +461,12 @@ export function FileList({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" onContextMenu={backgroundContextMenu}>
-      <ListHeader sort={listing.sort} onSort={onSort} />
+      <ListHeader
+        sort={listing.sort}
+        columns={columns}
+        onSort={onSort}
+        onToggleColumn={onToggleColumn}
+      />
       <div
         role="listbox"
         aria-label="Files"
@@ -415,6 +477,7 @@ export function FileList({
             <ParentRow
               selected={parentSelected}
               shape={shapeFor(PARENT_ROW_PATH)}
+              columns={columns}
               onOpen={onOpenParent}
             />
           </div>
@@ -428,6 +491,7 @@ export function FileList({
               renaming={renaming?.entry.path === entry.path ? renaming : null}
               cut={cutSet.has(entry.path)}
               menu={menuEnabled}
+              columns={columns}
               selectionEntries={selectedEntries}
               onMenuCommand={onMenuCommand}
               onSelect={onSelect}

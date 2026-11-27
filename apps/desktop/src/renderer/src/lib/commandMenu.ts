@@ -6,6 +6,9 @@ export interface CommandDefinition<Id extends string> {
   label: string;
   /** Electron accelerator string shown beside the label, such as "Cmd+X". */
   accelerator?: string;
+  /** A checkbox shows a tick, and the chosen id is handed back still toggled. */
+  type?: "checkbox";
+  checked?: boolean;
 }
 
 /**
@@ -26,6 +29,8 @@ export async function openCommandMenu<Id extends string>(
       label: command.label,
       enabled: !(isDisabled?.(command.id) ?? false),
       ...(command.accelerator === undefined ? {} : { accelerator: command.accelerator }),
+      ...(command.type === undefined ? {} : { type: command.type }),
+      ...(command.checked === undefined ? {} : { checked: command.checked }),
     })),
   );
 

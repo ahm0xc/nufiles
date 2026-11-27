@@ -5,6 +5,7 @@ import { promisify } from "node:util";
 import { electronApp, optimizer, is } from "@electron-toolkit/utils";
 import { filesChannel, permissionsSettingsUrl } from "../shared/files";
 import type { ClipboardMode, ContextMenuRequest, DragPayload, OpenResult } from "../shared/files";
+import type { Columns } from "../shared/columns";
 import type { SortOrder } from "../shared/sorting";
 import type { ThumbnailRequest } from "../shared/thumbnails";
 import {
@@ -23,6 +24,7 @@ import {
   restoreDefaults,
 } from "./favorites";
 import { showContextMenu } from "./contextMenu";
+import { readColumns, setColumns } from "./columns";
 import { createThumbnailer } from "./thumbnails";
 import { interceptFileShortcut, setFileShortcutScope } from "./shortcuts";
 import { setSortOrder } from "./sorting";
@@ -134,6 +136,8 @@ app.whenReady().then(() => {
   ipcMain.handle(filesChannel.setSortOrder, (_event, path: string, order: SortOrder) =>
     setSortOrder(path, order),
   );
+  ipcMain.handle(filesChannel.columns, () => readColumns());
+  ipcMain.handle(filesChannel.setColumns, (_event, columns: Columns) => setColumns(columns));
   ipcMain.handle(filesChannel.rename, (_event, path: string, newName: string) =>
     renameEntry(path, newName),
   );
