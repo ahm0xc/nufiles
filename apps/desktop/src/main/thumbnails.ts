@@ -5,6 +5,7 @@ import { nativeImage } from "electron";
 import { isAppBundleName } from "../shared/files";
 import { isImageName } from "../shared/images";
 import { thumbnailIdentity } from "../shared/thumbnails";
+import { isVideoName } from "../shared/videos";
 import type { ThumbnailRequest, ThumbnailResult } from "../shared/thumbnails";
 
 const memoryLimit = 128;
@@ -20,7 +21,7 @@ function validRequest(request: ThumbnailRequest): boolean {
 }
 
 function isThumbnailable(path: string): boolean {
-  return isImageName(path) || isAppBundleName(path);
+  return isImageName(path) || isVideoName(path) || isAppBundleName(path);
 }
 
 function dataUrlOf(png: Buffer): string {

@@ -4,6 +4,7 @@ import { isImageName } from "../../../shared/images";
 import type { FileEntry } from "../../../shared/files";
 import type { ThumbnailRequest } from "../../../shared/thumbnails";
 import { thumbnailIdentity } from "../../../shared/thumbnails";
+import { isVideoName } from "../../../shared/videos";
 
 const concurrency = 3;
 
@@ -108,7 +109,10 @@ export function useThumbnail(
   const targetRef = useCallback((element: HTMLElement | null) => {
     elementRef.current = element;
   }, []);
-  const wanted = entry.kind === "file" ? isImageName(entry.name) : isAppBundleName(entry.name);
+  const wanted =
+    entry.kind === "file"
+      ? isImageName(entry.name) || isVideoName(entry.name)
+      : isAppBundleName(entry.name);
 
   if (activeIdentity !== identity) {
     setActiveIdentity(identity);
