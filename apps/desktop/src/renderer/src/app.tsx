@@ -740,6 +740,8 @@ function App(): React.JSX.Element {
   const barPath =
     state.phase === "browsing" || state.phase === "renaming" ? state.listing.path : state.path;
 
+  const barName = barPath === "" ? "" : barPath === home ? "Home" : folderNameOf(barPath);
+
   const barError =
     state.phase === "error" ? state.error.message : state.phase === "renaming" ? state.error : null;
 
@@ -760,6 +762,8 @@ function App(): React.JSX.Element {
         <CustomTitleBar
           canGoBack={canGoBack(history)}
           canGoForward={canGoForward(history)}
+          folderName={barName}
+          folderPath={barPath}
           onBack={goBack}
           onForward={goForward}
         />

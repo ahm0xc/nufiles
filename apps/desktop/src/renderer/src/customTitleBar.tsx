@@ -3,6 +3,8 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 interface CustomTitleBarProps {
   canGoBack: boolean;
   canGoForward: boolean;
+  folderName: string;
+  folderPath: string;
   onBack: () => void;
   onForward: () => void;
 }
@@ -13,6 +15,8 @@ const buttonClass =
 export function CustomTitleBar({
   canGoBack,
   canGoForward,
+  folderName,
+  folderPath,
   onBack,
   onForward,
 }: CustomTitleBarProps): React.JSX.Element {
@@ -38,6 +42,9 @@ export function CustomTitleBar({
       >
         <ChevronRight className="size-4" />
       </button>
+      <span title={folderPath} className="min-w-0 truncate px-1.5 text-[12px] font-medium">
+        {folderName}
+      </span>
     </div>
   );
 }
