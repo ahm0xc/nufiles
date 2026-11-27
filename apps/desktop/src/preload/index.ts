@@ -44,6 +44,7 @@ const files: FilesApi = {
     };
   },
   setFileShortcutScope: (active) => ipcRenderer.invoke(filesChannel.fileShortcutScope, active),
+  showContextMenu: (request) => ipcRenderer.invoke(filesChannel.contextMenu, request),
   onFileShortcut: (listener) => {
     const handler = (_event: Electron.IpcRendererEvent, shortcut: FileShortcut): void =>
       listener(shortcut);

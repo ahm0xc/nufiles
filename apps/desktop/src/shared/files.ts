@@ -102,6 +102,25 @@ export interface DragPayload {
   icon: string | null;
 }
 
+export interface ContextMenuCommand {
+  id: string;
+  label: string;
+  /** Greyed-out commands stay visible but cannot be picked. */
+  enabled: boolean;
+  /** Electron accelerator string shown beside the label, such as "Cmd+X". */
+  accelerator?: string;
+}
+
+/** One separator-delimited block of commands. */
+export type ContextMenuGroup = ContextMenuCommand[];
+
+export interface ContextMenuRequest {
+  groups: ContextMenuGroup[];
+  /** Where the menu opens, in CSS pixels inside the window. */
+  x: number;
+  y: number;
+}
+
 export interface FilesApi {
   home(): Promise<string>;
   list(path: string): Promise<ListResult>;
@@ -153,6 +172,11 @@ export interface FilesApi {
   setFileShortcutScope(active: boolean): Promise<void>;
   /** Subscribe to file shortcuts forwarded by the main process. */
   onFileShortcut(listener: (shortcut: FileShortcut) => void): () => void;
+  /**
+   * Opens `request.groups` as a native menu at the pointer. Resolves with the
+   * chosen command id, or null when the menu is dismissed without a choice.
+   */
+  showContextMenu(request: ContextMenuRequest): Promise<string | null>;
 }
 
 export const permissionsSettingsUrl =
@@ -184,4 +208,5 @@ export const filesChannel = {
   changed: "files:changed",
   fileShortcutScope: "files:fileShortcutScope",
   fileShortcut: "files:fileShortcut",
+  contextMenu: "files:contextMenu",
 } as const;

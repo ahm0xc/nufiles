@@ -6,10 +6,14 @@ import type { DirectoryListing, FileEntry } from "../../shared/files";
 import type { SortKey, SortOrder } from "../../shared/sorting";
 import { PARENT_ROW_PATH } from "./fileBrowser";
 import type { Selection } from "./fileBrowser";
-import { FileContextMenu } from "./fileContextMenu";
+import { openCommandMenu } from "./lib/commandMenu";
 import { dragImageDataUrl } from "./lib/dragImage";
 import { beginDrag } from "./lib/dragSource";
-import { backgroundCommandGroups, entryCommandGroups } from "./lib/fileCommands";
+import {
+  backgroundCommandGroups,
+  entryCommandGroups,
+  isFileCommandDisabled,
+} from "./lib/fileCommands";
 import type { FileCommandId, MenuTarget } from "./lib/fileCommands";
 import { formatDate, formatSize, renameSelectionEnd } from "./lib/format";
 import { fileIconUrl, folderIconUrl } from "./lib/fileIcons";
@@ -177,9 +181,8 @@ interface FileRowProps {
   renaming: { draft: string } | null;
   cut: boolean;
   menu: boolean;
-  selectionCount: number;
-  selectionPaths: string[];
-  onCommand: (id: FileCommandId) => void;
+  selectionEntries: FileEntry[];
+  onMenuCommand: (id: FileCommandId, target: MenuTarget) => void;
   onSelect: (path: string, shiftKey: boolean) => void;
   onOpen: () => void;
   onDraft: (value: string) => void;
@@ -194,9 +197,8 @@ function FileRow({
   renaming,
   cut,
   menu,
-  selectionCount,
-  selectionPaths,
-  onCommand,
+  selectionEntries,
+  onMenuCommand,
   onSelect,
   onOpen,
   onDraft,
@@ -214,16 +216,32 @@ function FileRow({
       ? `bg-primary text-primary-foreground ${shapeClasses[shape]}`
       : "hover:bg-accent/60 rounded-md";
   const { url: thumbnailUrl, targetRef } = useThumbnail(entry, 28);
+  const selectionPaths = selectionEntries.map((selectionEntry) => selectionEntry.path);
   const inSelection = selectionPaths.includes(entry.path);
 
-  const row = (
+  return (
     <div
       className="px-1.5"
-      onContextMenu={() => {
-        if (!selected) {
-          onSelect(entry.path, false);
-        }
-      }}
+      onContextMenu={
+        menu
+          ? (event) => {
+              event.stopPropagation();
+
+              if (!selected) {
+                onSelect(entry.path, false);
+              }
+
+              const entries = selected ? selectionEntries : [entry];
+
+              openCommandMenu(
+                event,
+                entryCommandGroups,
+                (id) => onMenuCommand(id, { kind: "selection", entries }),
+                (id) => isFileCommandDisabled(id, entries.length),
+              );
+            }
+          : undefined
+      }
     >
       <div
         role="option"
@@ -294,20 +312,6 @@ function FileRow({
       </div>
     </div>
   );
-
-  if (!menu) {
-    return row;
-  }
-
-  return (
-    <FileContextMenu
-      groups={entryCommandGroups}
-      selectionCount={selectionCount}
-      onCommand={onCommand}
-    >
-      {row}
-    </FileContextMenu>
-  );
 }
 
 interface FileListProps {
@@ -355,27 +359,24 @@ export function FileList({
 
   const empty = listing.entries.length === 0;
 
-  const backgroundMenu = (content: React.ReactElement): React.JSX.Element =>
-    renaming === null ? (
-      <FileContextMenu
-        groups={backgroundCommandGroups}
-        selectionCount={0}
-        onCommand={(id) => onMenuCommand(id, { kind: "background", directory: listing.path })}
-      >
-        {content}
-      </FileContextMenu>
-    ) : (
-      content
+  const backgroundContextMenu = (event: React.MouseEvent): void => {
+    if (renaming !== null) {
+      return;
+    }
+
+    openCommandMenu(event, backgroundCommandGroups, (id) =>
+      onMenuCommand(id, { kind: "background", directory: listing.path }),
     );
+  };
 
   if (empty && !showParent) {
-    return backgroundMenu(
-      <div className="flex min-h-0 flex-1 flex-col">
+    return (
+      <div className="flex min-h-0 flex-1 flex-col" onContextMenu={backgroundContextMenu}>
         <ListHeader sort={listing.sort} onSort={onSort} />
         <div className="flex flex-1 items-center justify-center text-[13px] text-muted-foreground">
           This folder is empty
         </div>
-      </div>,
+      </div>
     );
   }
 
@@ -386,7 +387,6 @@ export function FileList({
   const selectedSet = new Set(selection.paths);
   const cutSet = new Set(cutPaths);
   const selectedEntries = listing.entries.filter((entry) => selectedSet.has(entry.path));
-  const selectedPaths = selectedEntries.map((entry) => entry.path);
   const menuEnabled = renaming === null;
 
   const shapeFor = (path: string): SelectionShape => {
@@ -402,8 +402,8 @@ export function FileList({
     return "single";
   };
 
-  return backgroundMenu(
-    <div className="flex min-h-0 flex-1 flex-col">
+  return (
+    <div className="flex min-h-0 flex-1 flex-col" onContextMenu={backgroundContextMenu}>
       <ListHeader sort={listing.sort} onSort={onSort} />
       <div
         role="listbox"
@@ -428,9 +428,8 @@ export function FileList({
               renaming={renaming?.entry.path === entry.path ? renaming : null}
               cut={cutSet.has(entry.path)}
               menu={menuEnabled}
-              selectionCount={selectedEntries.length}
-              selectionPaths={selectedPaths}
-              onCommand={(id) => onMenuCommand(id, { kind: "selection", entries: selectedEntries })}
+              selectionEntries={selectedEntries}
+              onMenuCommand={onMenuCommand}
               onSelect={onSelect}
               onOpen={() => onOpenEntry(entry)}
               onDraft={onDraft}
@@ -445,6 +444,6 @@ export function FileList({
           This folder is empty
         </div>
       ) : null}
-    </div>,
+    </div>
   );
 }

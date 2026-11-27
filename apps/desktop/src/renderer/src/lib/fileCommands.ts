@@ -1,17 +1,4 @@
-import {
-  ClipboardPaste,
-  Copy,
-  CopyPlus,
-  FolderOpen,
-  FolderPlus,
-  FolderSearch,
-  Link,
-  Pencil,
-  Scissors,
-  Terminal,
-  Trash2,
-} from "lucide-react";
-import type { CommandDefinition } from "../components/commandContextMenu";
+import type { CommandDefinition } from "./commandMenu";
 import type { FileEntry } from "../../../shared/files";
 
 export type FileCommandId =
@@ -35,36 +22,28 @@ export type MenuTarget =
 
 export const entryCommandGroups: FileCommandDefinition[][] = [
   [
-    { id: "open", label: "Open", icon: FolderOpen },
-    { id: "open-terminal", label: "Open in Terminal", icon: Terminal },
-    { id: "reveal", label: "Reveal in Finder", icon: FolderSearch },
+    { id: "open", label: "Open" },
+    { id: "open-terminal", label: "Open in Terminal" },
+    { id: "reveal", label: "Reveal in Finder" },
   ],
   [
-    { id: "cut", label: "Cut", icon: Scissors, shortcut: "⌘X" },
-    { id: "copy", label: "Copy", icon: Copy, shortcut: "⌘C" },
-    { id: "duplicate", label: "Duplicate", icon: CopyPlus },
-    { id: "rename", label: "Rename", icon: Pencil, shortcut: "↩" },
+    { id: "cut", label: "Cut", accelerator: "Cmd+X" },
+    { id: "copy", label: "Copy", accelerator: "Cmd+C" },
+    { id: "duplicate", label: "Duplicate" },
+    { id: "rename", label: "Rename", accelerator: "Enter" },
   ],
-  [{ id: "copy-path", label: "Copy Path", icon: Link }],
-  [
-    {
-      id: "trash",
-      label: "Move to Trash",
-      icon: Trash2,
-      shortcut: "⌘⌫",
-      variant: "destructive",
-    },
-  ],
+  [{ id: "copy-path", label: "Copy Path" }],
+  [{ id: "trash", label: "Move to Trash", accelerator: "Cmd+Backspace" }],
 ];
 
 export const backgroundCommandGroups: FileCommandDefinition[][] = [
   [
-    { id: "new-folder", label: "New Folder", icon: FolderPlus },
-    { id: "paste", label: "Paste", icon: ClipboardPaste, shortcut: "⌘V" },
+    { id: "new-folder", label: "New Folder" },
+    { id: "paste", label: "Paste", accelerator: "Cmd+V" },
   ],
   [
-    { id: "reveal", label: "Reveal in Finder", icon: FolderSearch },
-    { id: "open-terminal", label: "Open in Terminal", icon: Terminal },
+    { id: "reveal", label: "Reveal in Finder" },
+    { id: "open-terminal", label: "Open in Terminal" },
   ],
 ];
 

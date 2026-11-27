@@ -3,7 +3,7 @@ import { Fragment, useRef, useState } from "react";
 import { AppWindow, Download, Film, Folder, House, Monitor } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { Favorite, FavoriteKind } from "../../shared/favorites";
-import { CommandContextMenu } from "./components/commandContextMenu";
+import { openCommandMenu } from "./lib/commandMenu";
 import { dropIndexAt } from "./lib/dropIndex";
 import { takeDraggedPaths } from "./lib/dragSource";
 import { favoriteCommandGroups, sidebarCommandGroups } from "./lib/favoriteCommands";
@@ -129,42 +129,43 @@ export function Sidebar({
           return (
             <Fragment key={favorite.path}>
               <DropSlot active={dropIndex === index} />
-              <CommandContextMenu
-                groups={favoriteCommandGroups}
-                onCommand={(id) => onCommand(id, favorite)}
+              <button
+                type="button"
+                tabIndex={-1}
+                data-favorite-row=""
+                draggable={!disabled}
+                onContextMenu={(event) =>
+                  openCommandMenu(event, favoriteCommandGroups, (id) => onCommand(id, favorite))
+                }
+                onDragStart={(event) => {
+                  event.dataTransfer.effectAllowed = "move";
+                  event.dataTransfer.setData(favoriteDragType, favorite.path);
+                  setDragging(favorite.path);
+                }}
+                onDragEnd={() => {
+                  setDragging(null);
+                  setDropIndex(null);
+                }}
+                onClick={(event) => {
+                  onOpen(favorite);
+                  // Keep the document focused so file shortcuts keep working.
+                  event.currentTarget.blur();
+                }}
+                className="flex h-8 shrink-0 items-center gap-2.5 rounded-md px-2.5 text-left text-[13px] text-sidebar-foreground/75 outline-none hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
               >
-                <button
-                  type="button"
-                  tabIndex={-1}
-                  data-favorite-row=""
-                  draggable={!disabled}
-                  onDragStart={(event) => {
-                    event.dataTransfer.effectAllowed = "move";
-                    event.dataTransfer.setData(favoriteDragType, favorite.path);
-                    setDragging(favorite.path);
-                  }}
-                  onDragEnd={() => {
-                    setDragging(null);
-                    setDropIndex(null);
-                  }}
-                  onClick={(event) => {
-                    onOpen(favorite);
-                    // Keep the document focused so file shortcuts keep working.
-                    event.currentTarget.blur();
-                  }}
-                  className="flex h-8 shrink-0 items-center gap-2.5 rounded-md px-2.5 text-left text-[13px] text-sidebar-foreground/75 outline-none hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
-                >
-                  <Icon className="size-4 shrink-0" strokeWidth={1.75} />
-                  <span className="truncate">{favorite.label}</span>
-                </button>
-              </CommandContextMenu>
+                <Icon className="size-4 shrink-0" strokeWidth={1.75} />
+                <span className="truncate">{favorite.label}</span>
+              </button>
             </Fragment>
           );
         })}
         <DropSlot active={dropIndex === favorites.length} />
-        <CommandContextMenu groups={sidebarCommandGroups} onCommand={() => onRestoreDefaults()}>
-          <div className="flex-1" />
-        </CommandContextMenu>
+        <div
+          className="flex-1"
+          onContextMenu={(event) =>
+            openCommandMenu(event, sidebarCommandGroups, () => onRestoreDefaults())
+          }
+        />
       </nav>
     </aside>
   );

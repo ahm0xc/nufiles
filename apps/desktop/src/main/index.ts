@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { electronApp, optimizer, is } from "@electron-toolkit/utils";
 import { filesChannel, permissionsSettingsUrl } from "../shared/files";
-import type { ClipboardMode, DragPayload, OpenResult } from "../shared/files";
+import type { ClipboardMode, ContextMenuRequest, DragPayload, OpenResult } from "../shared/files";
 import type { SortOrder } from "../shared/sorting";
 import type { ThumbnailRequest } from "../shared/thumbnails";
 import {
@@ -22,6 +22,7 @@ import {
   removeFavorite,
   restoreDefaults,
 } from "./favorites";
+import { showContextMenu } from "./contextMenu";
 import { createThumbnailer } from "./thumbnails";
 import { interceptFileShortcut, setFileShortcutScope } from "./shortcuts";
 import { setSortOrder } from "./sorting";
@@ -201,6 +202,9 @@ app.whenReady().then(() => {
   });
   ipcMain.handle(filesChannel.fileShortcutScope, (event, active: boolean) =>
     setFileShortcutScope(event.sender, active),
+  );
+  ipcMain.handle(filesChannel.contextMenu, (event, request: ContextMenuRequest) =>
+    showContextMenu(BrowserWindow.fromWebContents(event.sender), request),
   );
 
   createWindow();
