@@ -15,6 +15,12 @@ export default defineConfig({
     plugins: [react(), tailwindcss()],
     build: {
       assetsInlineLimit: 0,
+      rollupOptions: {
+        input: {
+          index: resolve("src/renderer/index.html"),
+          preview: resolve("src/renderer/preview.html"),
+        },
+      },
     },
   },
 });

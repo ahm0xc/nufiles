@@ -110,6 +110,7 @@ function App(): React.JSX.Element {
   const [favorites, setFavorites] = useState<Favorite[]>([]);
   const [columns, setColumns] = useState<Columns>(defaultColumns);
   const [cutPaths, setCutPaths] = useState<string[]>([]);
+  const [quickLookOpen, setQuickLookOpen] = useState(false);
   const [history, setHistory] = useState<NavigationHistory>(emptyHistory);
   // Set when a load is a history traversal, so it doesn't push a new entry.
   const traversingRef = useRef(false);
@@ -442,6 +443,67 @@ function App(): React.JSX.Element {
     state.phase === "error" && state.error.code === "permission-denied" ? state.error : null;
   const showPermissionDialog = permissionError !== null && !permissionDismissed;
 
+  const quickLookEntry = quickLookOpen && state.phase === "browsing" ? selectedEntry(state) : null;
+
+  const closeQuickLook = useCallback((): void => {
+    setQuickLookOpen(false);
+    void window.api.files.hideQuickLook().catch(() => undefined);
+  }, []);
+
+  const moveSelection = useCallback(
+    (delta: number, extend: boolean): void => {
+      if (state.phase !== "browsing") {
+        return;
+      }
+
+      const showParent = showsParentRow(state.listing.path, home);
+      const visible = showParent
+        ? [PARENT_ROW_PATH, ...state.listing.entries.map((entry) => entry.path)]
+        : state.listing.entries.map((entry) => entry.path);
+
+      if (visible.length === 0) {
+        return;
+      }
+
+      const active = state.selection.activePath;
+      const current = active === null ? 0 : Math.max(visible.indexOf(active), 0);
+      const next = Math.min(Math.max(current + delta, 0), visible.length - 1);
+      const path = visible[next];
+
+      if (extend) {
+        dispatch({ type: "extend", path, parentVisible: showParent });
+      } else {
+        dispatch({ type: "select", path });
+      }
+    },
+    [state, home],
+  );
+
+  useEffect(() => {
+    if (!quickLookOpen) {
+      return;
+    }
+
+    if (quickLookEntry !== null) {
+      void window.api.files.showQuickLook(quickLookEntry).catch(() => undefined);
+      return;
+    }
+
+    // The active row went away, so the preview has nothing left to follow.
+    void window.api.files.hideQuickLook().catch(() => undefined);
+  }, [quickLookOpen, quickLookEntry]);
+
+  useEffect(() => {
+    return window.api.files.onQuickLookClosed(() => setQuickLookOpen(false));
+  }, []);
+
+  useEffect(() => {
+    return window.api.files.onQuickLookNavigate((direction) => {
+      clearTypeAhead();
+      moveSelection(direction === "down" ? 1 : -1, false);
+    });
+  }, [moveSelection, clearTypeAhead]);
+
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent): void {
       if (showPermissionDialog) {
@@ -484,32 +546,27 @@ function App(): React.JSX.Element {
       }
 
       const selected = selectedEntry(state);
-      const showParent = showsParentRow(state.listing.path, home);
-      const visible = showParent
-        ? [PARENT_ROW_PATH, ...state.listing.entries.map((entry) => entry.path)]
-        : state.listing.entries.map((entry) => entry.path);
       const active = state.selection.activePath;
 
       switch (event.key) {
+        case " ": {
+          // Finder's Quick Look toggle; Space is never a type-ahead character.
+          event.preventDefault();
+          clearTypeAhead();
+
+          if (quickLookOpen) {
+            closeQuickLook();
+          } else if (selected !== null) {
+            setQuickLookOpen(true);
+          }
+          break;
+        }
+
         case "ArrowUp":
         case "ArrowDown": {
           event.preventDefault();
           clearTypeAhead();
-
-          if (visible.length === 0) {
-            break;
-          }
-
-          const delta = event.key === "ArrowDown" ? 1 : -1;
-          const current = active === null ? 0 : Math.max(visible.indexOf(active), 0);
-          const next = Math.min(Math.max(current + delta, 0), visible.length - 1);
-          const path = visible[next];
-
-          if (event.shiftKey) {
-            dispatch({ type: "extend", path, parentVisible: showParent });
-          } else {
-            dispatch({ type: "select", path });
-          }
+          moveSelection(event.key === "ArrowDown" ? 1 : -1, event.shiftKey);
           break;
         }
 
@@ -533,6 +590,11 @@ function App(): React.JSX.Element {
           event.preventDefault();
           clearTypeAhead();
 
+          if (quickLookOpen) {
+            closeQuickLook();
+            break;
+          }
+
           if (state.selection.paths.length !== 1) {
             break;
           }
@@ -546,7 +608,10 @@ function App(): React.JSX.Element {
           break;
 
         case "Escape":
-          if (typeAheadRef.current !== null) {
+          if (quickLookOpen) {
+            event.preventDefault();
+            closeQuickLook();
+          } else if (typeAheadRef.current !== null) {
             event.preventDefault();
             clearTypeAhead();
           }
@@ -604,7 +669,17 @@ function App(): React.JSX.Element {
     return () => {
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [state, load, cancelRename, showPermissionDialog, goUp, home, clearTypeAhead]);
+  }, [
+    state,
+    load,
+    cancelRename,
+    showPermissionDialog,
+    goUp,
+    clearTypeAhead,
+    quickLookOpen,
+    closeQuickLook,
+    moveSelection,
+  ]);
 
   const displayedListing =
     state.phase === "browsing" || state.phase === "renaming"
@@ -965,6 +1040,19 @@ function App(): React.JSX.Element {
           )}
         </div>
       </div>
+
+      {quickLookEntry ? (
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-label="Return to Quick Look"
+          className="fixed inset-0 z-40 cursor-default"
+          onMouseDown={(event) => {
+            event.preventDefault();
+            window.api.files.focusQuickLook();
+          }}
+        />
+      ) : null}
 
       {showPermissionDialog && permissionError ? (
         <PermissionDialog

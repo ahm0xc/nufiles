@@ -1,10 +1,29 @@
-import { app, shell, BrowserWindow, clipboard, ipcMain, nativeImage, nativeTheme } from "electron";
+import {
+  app,
+  shell,
+  BrowserWindow,
+  clipboard,
+  ipcMain,
+  nativeImage,
+  nativeTheme,
+  net,
+  protocol,
+} from "electron";
 import { execFile } from "node:child_process";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { electronApp, optimizer, is } from "@electron-toolkit/utils";
 import { filesChannel, permissionsSettingsUrl } from "../shared/files";
-import type { ClipboardMode, ContextMenuRequest, DragPayload, OpenResult } from "../shared/files";
+import type {
+  ClipboardMode,
+  ContextMenuRequest,
+  DragPayload,
+  FileEntry,
+  OpenResult,
+  QuickLookContentSize,
+  QuickLookDirection,
+} from "../shared/files";
 import type { Columns } from "../shared/columns";
 import type { SortOrder } from "../shared/sorting";
 import type { ThumbnailRequest } from "../shared/thumbnails";
@@ -26,12 +45,36 @@ import {
 import { showContextMenu } from "./contextMenu";
 import { readColumns, setColumns } from "./columns";
 import { createThumbnailer } from "./thumbnails";
+import { previewScheme, readTextPreview } from "./preview";
+import {
+  currentQuickLookEntry,
+  focusQuickLook,
+  forwardQuickLookNavigation,
+  hideQuickLook,
+  resizeQuickLookContent,
+  showQuickLook,
+} from "./quickLookWindow";
 import { interceptFileShortcut, setFileShortcutScope } from "./shortcuts";
 import { setSortOrder } from "./sorting";
 import { readListing, unwatchDirectory, watchDirectory } from "./watcher";
 import icon from "../../resources/icon.png?asset";
 
 const execFileAsync = promisify(execFile);
+
+// Quick Look reads local files through this scheme, including video ranges, so
+// it has to be registered before the app is ready.
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: previewScheme,
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      corsEnabled: true,
+      stream: true,
+    },
+  },
+]);
 
 function windowBackgroundColor(): string {
   return nativeTheme.shouldUseDarkColors ? "#0a0a0a" : "#ffffff";
@@ -73,6 +116,8 @@ function createWindow(): void {
     webPreferences: {
       preload: join(__dirname, "../preload/index.js"),
       sandbox: false,
+      // Chromium's PDF viewer is a plugin, and Quick Look shows PDFs inline.
+      plugins: true,
     },
   });
 
@@ -84,6 +129,8 @@ function createWindow(): void {
 
   nativeTheme.on("updated", syncBackground);
   mainWindow.on("closed", () => nativeTheme.off("updated", syncBackground));
+  // The preview is its own window, so it has to go when the list it follows goes.
+  mainWindow.on("closed", () => hideQuickLook());
 
   mainWindow.on("ready-to-show", () => {
     mainWindow.show();
@@ -115,6 +162,22 @@ function createWindow(): void {
 app.whenReady().then(() => {
   nativeTheme.themeSource = "system";
 
+  protocol.handle(previewScheme, async (request) => {
+    const path = new URL(request.url).searchParams.get("path");
+
+    if (path === null || path === "") {
+      return new Response("Not found", { status: 404 });
+    }
+
+    try {
+      // `net.fetch` streams the file and honours range requests, so video and
+      // audio scrub normally.
+      return await net.fetch(pathToFileURL(path).toString());
+    } catch {
+      return new Response("Not found", { status: 404 });
+    }
+  });
+
   // Set app user model id for windows
   electronApp.setAppUserModelId("me.ahm0xc.nufiles");
 
@@ -143,6 +206,20 @@ app.whenReady().then(() => {
   );
   ipcMain.handle(filesChannel.thumbnail, (_event, request: ThumbnailRequest) =>
     thumbnailer.thumbnail(request),
+  );
+  ipcMain.handle(filesChannel.readText, (_event, path: string) => readTextPreview(path));
+  ipcMain.handle(filesChannel.quickLookShow, (event, entry: FileEntry) =>
+    showQuickLook(event.sender, entry),
+  );
+  ipcMain.handle(filesChannel.quickLookHide, () => hideQuickLook());
+  ipcMain.handle(filesChannel.quickLookCurrent, () => currentQuickLookEntry());
+  ipcMain.on(filesChannel.quickLookClose, () => hideQuickLook());
+  ipcMain.on(filesChannel.quickLookFocus, () => focusQuickLook());
+  ipcMain.on(filesChannel.quickLookContentSize, (_event, size: QuickLookContentSize) =>
+    resizeQuickLookContent(size),
+  );
+  ipcMain.on(filesChannel.quickLookNavigate, (_event, direction: QuickLookDirection) =>
+    forwardQuickLookNavigation(direction),
   );
   ipcMain.handle(filesChannel.favorites, () => readFavorites());
   ipcMain.handle(filesChannel.addFavorites, (_event, paths: string[], index: number) =>

@@ -1,6 +1,7 @@
 import type { Columns } from "./columns";
 import type { AddFavoritesResult, Favorite } from "./favorites";
 import type { SortOrder } from "./sorting";
+import type { TextPreview } from "./preview";
 import type { ThumbnailRequest, ThumbnailResult } from "./thumbnails";
 
 export type EntryKind = "directory" | "file";
@@ -96,6 +97,22 @@ export type ClipboardMode = "copy" | "cut";
 
 export type FileShortcut = "copy" | "cut" | "paste";
 
+/** Arrow-key moves sent from the Quick Look window back to the file list. */
+export type QuickLookDirection = "up" | "down";
+
+/**
+ * The natural size of the content Quick Look is showing. With `fit`, the window
+ * grows to the largest size that keeps the ratio (PDF pages); otherwise the
+ * content's own size is used, never scaled above 1:1.
+ */
+export interface QuickLookContentSize {
+  width: number;
+  height: number;
+  fit: boolean;
+  /** Header plus footer height, so the window can leave exactly that much room. */
+  chrome: number;
+}
+
 export interface DragPayload {
   /** Absolute paths of the entries being dragged. */
   paths: string[];
@@ -141,6 +158,37 @@ export interface FilesApi {
   openPath(path: string): Promise<OpenResult>;
   openPermissionSettings(): Promise<void>;
   thumbnail(request: ThumbnailRequest): Promise<ThumbnailResult>;
+  /**
+   * The start of a text file for Quick Look, or why it has none. Never returns
+   * more than a couple of megabytes so a huge file cannot stall the window.
+   */
+  readText(path: string): Promise<TextPreview>;
+  /**
+   * Shows `entry` in a Quick Look window of its own. The window is sized from
+   * the screen rather than this window, so a small file list gets a big preview.
+   */
+  showQuickLook(entry: FileEntry): Promise<void>;
+  /** Closes the Quick Look window opened from this window. */
+  hideQuickLook(): Promise<void>;
+  /** Called from the preview window to dismiss itself. */
+  closeQuickLook(): void;
+  /** Brings the open preview window back to the front and gives it focus. */
+  focusQuickLook(): void;
+  /**
+   * Tells the main process how big the content is so the preview window can
+   * resize to it, keeping the aspect ratio within the screen's limits.
+   */
+  setQuickLookContentSize(size: QuickLookContentSize): void;
+  /** Forwards an arrow key pressed in the preview window to the file list. */
+  navigateQuickLook(direction: QuickLookDirection): void;
+  /** Subscribe to the entry the preview window should show. */
+  onQuickLookEntry(listener: (entry: FileEntry) => void): () => void;
+  /** The entry the preview window should show right now, for its first paint. */
+  currentQuickLook(): Promise<FileEntry | null>;
+  /** Subscribe to the preview window being closed by the user. */
+  onQuickLookClosed(listener: () => void): () => void;
+  /** Subscribe to arrow-key moves forwarded by the preview window. */
+  onQuickLookNavigate(listener: (direction: QuickLookDirection) => void): () => void;
   favorites(): Promise<Favorite[]>;
   /** Adds dropped folders to the sidebar at `index`, skipping files and duplicates. */
   addFavorites(paths: string[], index: number): Promise<AddFavoritesResult>;
@@ -200,6 +248,16 @@ export const filesChannel = {
   openPath: "files:openPath",
   openPermissions: "files:openPermissions",
   thumbnail: "files:thumbnail",
+  readText: "files:readText",
+  quickLookShow: "quicklook:show",
+  quickLookHide: "quicklook:hide",
+  quickLookEntry: "quicklook:entry",
+  quickLookCurrent: "quicklook:current",
+  quickLookClose: "quicklook:close",
+  quickLookFocus: "quicklook:focus",
+  quickLookContentSize: "quicklook:contentSize",
+  quickLookClosed: "quicklook:closed",
+  quickLookNavigate: "quicklook:navigate",
   favorites: "files:favorites",
   addFavorites: "files:addFavorites",
   moveFavorite: "files:moveFavorite",

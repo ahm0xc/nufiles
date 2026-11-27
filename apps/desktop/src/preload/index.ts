@@ -1,7 +1,13 @@
 import { contextBridge, ipcRenderer, webUtils } from "electron";
 import { electronAPI } from "@electron-toolkit/preload";
 import { filesChannel } from "../shared/files";
-import type { FileShortcut, FilesApi, ListResult } from "../shared/files";
+import type {
+  FileEntry,
+  FileShortcut,
+  FilesApi,
+  ListResult,
+  QuickLookDirection,
+} from "../shared/files";
 
 const files: FilesApi = {
   home: () => ipcRenderer.invoke(filesChannel.home),
@@ -13,6 +19,42 @@ const files: FilesApi = {
   openPath: (path) => ipcRenderer.invoke(filesChannel.openPath, path),
   openPermissionSettings: () => ipcRenderer.invoke(filesChannel.openPermissions),
   thumbnail: (request) => ipcRenderer.invoke(filesChannel.thumbnail, request),
+  readText: (path) => ipcRenderer.invoke(filesChannel.readText, path),
+  showQuickLook: (entry) => ipcRenderer.invoke(filesChannel.quickLookShow, entry),
+  hideQuickLook: () => ipcRenderer.invoke(filesChannel.quickLookHide),
+  closeQuickLook: () => ipcRenderer.send(filesChannel.quickLookClose),
+  focusQuickLook: () => ipcRenderer.send(filesChannel.quickLookFocus),
+  setQuickLookContentSize: (size) => ipcRenderer.send(filesChannel.quickLookContentSize, size),
+  navigateQuickLook: (direction) => ipcRenderer.send(filesChannel.quickLookNavigate, direction),
+  onQuickLookEntry: (listener) => {
+    const handler = (_event: Electron.IpcRendererEvent, entry: FileEntry): void => listener(entry);
+
+    ipcRenderer.on(filesChannel.quickLookEntry, handler);
+
+    return () => {
+      ipcRenderer.removeListener(filesChannel.quickLookEntry, handler);
+    };
+  },
+  currentQuickLook: () => ipcRenderer.invoke(filesChannel.quickLookCurrent),
+  onQuickLookClosed: (listener) => {
+    const handler = (): void => listener();
+
+    ipcRenderer.on(filesChannel.quickLookClosed, handler);
+
+    return () => {
+      ipcRenderer.removeListener(filesChannel.quickLookClosed, handler);
+    };
+  },
+  onQuickLookNavigate: (listener) => {
+    const handler = (_event: Electron.IpcRendererEvent, direction: QuickLookDirection): void =>
+      listener(direction);
+
+    ipcRenderer.on(filesChannel.quickLookNavigate, handler);
+
+    return () => {
+      ipcRenderer.removeListener(filesChannel.quickLookNavigate, handler);
+    };
+  },
   favorites: () => ipcRenderer.invoke(filesChannel.favorites),
   addFavorites: (paths, index) => ipcRenderer.invoke(filesChannel.addFavorites, paths, index),
   moveFavorite: (path, toIndex) => ipcRenderer.invoke(filesChannel.moveFavorite, path, toIndex),
