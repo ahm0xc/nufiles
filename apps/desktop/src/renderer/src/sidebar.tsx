@@ -3,8 +3,11 @@ import { Fragment, useRef, useState } from "react";
 import { AppWindow, Download, Film, Folder, House, Monitor } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { Favorite, FavoriteKind } from "../../shared/favorites";
+import { CommandContextMenu } from "./components/commandContextMenu";
 import { dropIndexAt } from "./lib/dropIndex";
 import { takeDraggedPaths } from "./lib/dragSource";
+import { favoriteCommandGroups, sidebarCommandGroups } from "./lib/favoriteCommands";
+import type { FavoriteCommandId } from "./lib/favoriteCommands";
 
 const icons: Record<FavoriteKind, LucideIcon> = {
   home: House,
@@ -35,6 +38,8 @@ interface SidebarProps {
   onOpen: (favorite: Favorite) => void;
   onMove: (path: string, toIndex: number) => void;
   onAddFolders: (paths: string[], index: number) => void;
+  onCommand: (id: FavoriteCommandId, favorite: Favorite) => void;
+  onRestoreDefaults: () => void;
 }
 
 export function Sidebar({
@@ -44,6 +49,8 @@ export function Sidebar({
   onOpen,
   onMove,
   onAddFolders,
+  onCommand,
+  onRestoreDefaults,
 }: SidebarProps): React.JSX.Element {
   const [dragging, setDragging] = useState<string | null>(null);
   const [dropIndex, setDropIndex] = useState<number | null>(null);
@@ -125,39 +132,47 @@ export function Sidebar({
           return (
             <Fragment key={favorite.path}>
               <DropSlot active={dropIndex === index} />
-              <button
-                type="button"
-                tabIndex={-1}
-                data-favorite-row=""
-                draggable={!disabled}
-                aria-current={active ? "page" : undefined}
-                onDragStart={(event) => {
-                  event.dataTransfer.effectAllowed = "move";
-                  event.dataTransfer.setData(favoriteDragType, favorite.path);
-                  setDragging(favorite.path);
-                }}
-                onDragEnd={() => {
-                  setDragging(null);
-                  setDropIndex(null);
-                }}
-                onClick={(event) => {
-                  onOpen(favorite);
-                  // Keep the document focused so file shortcuts keep working.
-                  event.currentTarget.blur();
-                }}
-                className={`flex h-8 shrink-0 items-center gap-2.5 rounded-md px-2.5 text-left text-[13px] outline-none ${
-                  active
-                    ? "bg-sidebar-accent text-sidebar-foreground"
-                    : "text-sidebar-foreground/75 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
-                }`}
+              <CommandContextMenu
+                groups={favoriteCommandGroups}
+                onCommand={(id) => onCommand(id, favorite)}
               >
-                <Icon className="size-4 shrink-0" strokeWidth={1.75} />
-                <span className="truncate">{favorite.label}</span>
-              </button>
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  data-favorite-row=""
+                  draggable={!disabled}
+                  aria-current={active ? "page" : undefined}
+                  onDragStart={(event) => {
+                    event.dataTransfer.effectAllowed = "move";
+                    event.dataTransfer.setData(favoriteDragType, favorite.path);
+                    setDragging(favorite.path);
+                  }}
+                  onDragEnd={() => {
+                    setDragging(null);
+                    setDropIndex(null);
+                  }}
+                  onClick={(event) => {
+                    onOpen(favorite);
+                    // Keep the document focused so file shortcuts keep working.
+                    event.currentTarget.blur();
+                  }}
+                  className={`flex h-8 shrink-0 items-center gap-2.5 rounded-md px-2.5 text-left text-[13px] outline-none ${
+                    active
+                      ? "bg-sidebar-accent text-sidebar-foreground"
+                      : "text-sidebar-foreground/75 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
+                  }`}
+                >
+                  <Icon className="size-4 shrink-0" strokeWidth={1.75} />
+                  <span className="truncate">{favorite.label}</span>
+                </button>
+              </CommandContextMenu>
             </Fragment>
           );
         })}
         <DropSlot active={dropIndex === favorites.length} />
+        <CommandContextMenu groups={sidebarCommandGroups} onCommand={() => onRestoreDefaults()}>
+          <div className="flex-1" />
+        </CommandContextMenu>
       </nav>
     </aside>
   );

@@ -94,6 +94,23 @@ export async function moveFavorite(path: string, toIndex: number): Promise<Favor
   return moved === favorites ? favorites : save(moved);
 }
 
+export async function removeFavorite(path: string): Promise<Favorite[]> {
+  const favorites = await load();
+  const next = favorites.filter((favorite) => favorite.path !== path);
+
+  return next.length === favorites.length ? favorites : save(next);
+}
+
+/** Adds back any system folder the user removed, keeping custom ones in place. */
+export async function restoreDefaults(): Promise<Favorite[]> {
+  const favorites = await load();
+  const missing = defaults().filter(
+    (favorite) => !favorites.some((existing) => existing.path === favorite.path),
+  );
+
+  return missing.length === 0 ? favorites : save([...favorites, ...missing]);
+}
+
 export async function addFavorites(paths: string[], index: number): Promise<AddFavoritesResult> {
   const favorites = await load();
   const next = [...favorites];

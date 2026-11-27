@@ -13,6 +13,8 @@ const files: FilesApi = {
   favorites: () => ipcRenderer.invoke(filesChannel.favorites),
   addFavorites: (paths, index) => ipcRenderer.invoke(filesChannel.addFavorites, paths, index),
   moveFavorite: (path, toIndex) => ipcRenderer.invoke(filesChannel.moveFavorite, path, toIndex),
+  removeFavorite: (path) => ipcRenderer.invoke(filesChannel.removeFavorite, path),
+  restoreDefaults: () => ipcRenderer.invoke(filesChannel.restoreDefaults),
   pathForFile: (file) => {
     const path = webUtils.getPathForFile(file as Parameters<typeof webUtils.getPathForFile>[0]);
 

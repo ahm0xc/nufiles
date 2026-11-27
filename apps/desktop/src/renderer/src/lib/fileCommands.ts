@@ -11,7 +11,7 @@ import {
   Terminal,
   Trash2,
 } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
+import type { CommandDefinition } from "../components/commandContextMenu";
 import type { FileEntry } from "../../../shared/files";
 
 export type FileCommandId =
@@ -27,13 +27,7 @@ export type FileCommandId =
   | "new-folder"
   | "paste";
 
-export interface FileCommandDefinition {
-  id: FileCommandId;
-  label: string;
-  icon: LucideIcon;
-  shortcut?: string;
-  variant?: "destructive";
-}
+export type FileCommandDefinition = CommandDefinition<FileCommandId>;
 
 export type MenuTarget =
   | { kind: "selection"; entries: FileEntry[] }

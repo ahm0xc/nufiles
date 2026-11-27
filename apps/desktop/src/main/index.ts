@@ -14,7 +14,13 @@ import {
   renameEntry,
   setClipboard,
 } from "./files";
-import { addFavorites, moveFavorite, readFavorites } from "./favorites";
+import {
+  addFavorites,
+  moveFavorite,
+  readFavorites,
+  removeFavorite,
+  restoreDefaults,
+} from "./favorites";
 import { createThumbnailer } from "./thumbnails";
 import { interceptFileShortcut, setFileShortcutScope } from "./shortcuts";
 import { readListing, unwatchDirectory, watchDirectory } from "./watcher";
@@ -135,6 +141,8 @@ app.whenReady().then(() => {
   ipcMain.handle(filesChannel.moveFavorite, (_event, path: string, toIndex: number) =>
     moveFavorite(path, toIndex),
   );
+  ipcMain.handle(filesChannel.removeFavorite, (_event, path: string) => removeFavorite(path));
+  ipcMain.handle(filesChannel.restoreDefaults, () => restoreDefaults());
   ipcMain.handle(filesChannel.openPath, async (_event, path: string): Promise<OpenResult> => {
     const message = await shell.openPath(path);
 

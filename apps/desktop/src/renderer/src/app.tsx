@@ -15,6 +15,7 @@ import {
 import { CustomTitleBar } from "./customTitleBar";
 import { FileList } from "./fileList";
 import type { FileCommandId, MenuTarget } from "./lib/fileCommands";
+import type { FavoriteCommandId } from "./lib/favoriteCommands";
 import { PermissionDialog } from "./permissionDialog";
 import { Sidebar } from "./sidebar";
 
@@ -217,6 +218,50 @@ function App(): React.JSX.Element {
       } else {
         setNotice(result.message);
       }
+    } catch (error) {
+      setNotice(messageOf(error));
+    }
+  }, []);
+
+  const runFavoriteCommand = useCallback(
+    async (id: FavoriteCommandId, favorite: Favorite): Promise<void> => {
+      if (id === "open") {
+        openFavorite(favorite);
+        return;
+      }
+
+      setNotice(null);
+
+      try {
+        switch (id) {
+          case "reveal":
+            await window.api.files.reveal([favorite.path]);
+            break;
+
+          case "open-terminal":
+            await window.api.files.openTerminal(favorite.path);
+            break;
+
+          case "copy-path":
+            await window.api.files.copyText(favorite.path);
+            break;
+
+          case "remove":
+            setFavorites(await window.api.files.removeFavorite(favorite.path));
+            break;
+        }
+      } catch (error) {
+        setNotice(messageOf(error));
+      }
+    },
+    [openFavorite],
+  );
+
+  const restoreDefaults = useCallback(async (): Promise<void> => {
+    setNotice(null);
+
+    try {
+      setFavorites(await window.api.files.restoreDefaults());
     } catch (error) {
       setNotice(messageOf(error));
     }
@@ -646,6 +691,8 @@ function App(): React.JSX.Element {
         onOpen={openFavorite}
         onMove={moveFavorite}
         onAddFolders={addFavorites}
+        onCommand={runFavoriteCommand}
+        onRestoreDefaults={restoreDefaults}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">

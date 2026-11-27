@@ -62,6 +62,10 @@ export interface FilesApi {
   addFavorites(paths: string[], index: number): Promise<AddFavoritesResult>;
   /** Reorders the sidebar, moving `path` in front of index `toIndex`. */
   moveFavorite(path: string, toIndex: number): Promise<Favorite[]>;
+  /** Removes a sidebar item; `path` is enough since paths are unique. */
+  removeFavorite(path: string): Promise<Favorite[]>;
+  /** Puts back any system folder that was removed, keeping the rest as it is. */
+  restoreDefaults(): Promise<Favorite[]>;
   /**
    * Absolute path of a dropped `File`, or null when it is not backed by a path
    * on disk (`webUtils.getPathForFile`).
@@ -107,6 +111,8 @@ export const filesChannel = {
   favorites: "files:favorites",
   addFavorites: "files:addFavorites",
   moveFavorite: "files:moveFavorite",
+  removeFavorite: "files:removeFavorite",
+  restoreDefaults: "files:restoreDefaults",
   reveal: "files:reveal",
   openTerminal: "files:openTerminal",
   copyPaths: "files:copyPaths",
