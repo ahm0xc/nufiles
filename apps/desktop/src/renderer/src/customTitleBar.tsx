@@ -5,6 +5,8 @@ interface CustomTitleBarProps {
   canGoForward: boolean;
   folderName: string;
   folderPath: string;
+  /** The sidebar is gone, so its drag strip no longer holds the traffic lights. */
+  trafficLightsOverTitleBar: boolean;
   onBack: () => void;
   onForward: () => void;
 }
@@ -17,11 +19,17 @@ export function CustomTitleBar({
   canGoForward,
   folderName,
   folderPath,
+  trafficLightsOverTitleBar,
   onBack,
   onForward,
 }: CustomTitleBarProps): React.JSX.Element {
   return (
-    <div className="flex h-11 shrink-0 items-center gap-1 border-b border-border bg-background px-2 [app-region:drag]">
+    // The traffic light group starts at x 16 and ends near 68px, so 96 leaves a gap before Back.
+    <div
+      className={`flex h-11 shrink-0 items-center gap-1 border-b border-border bg-background pr-2 [app-region:drag] ${
+        trafficLightsOverTitleBar ? "pl-[96px]" : "pl-2"
+      }`}
+    >
       <button
         type="button"
         aria-label="Back"

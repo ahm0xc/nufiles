@@ -159,6 +159,7 @@ function App(): React.JSX.Element {
   const [quickLookOpen, setQuickLookOpen] = useState(false);
   const [goToPathOpen, setGoToPathOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [sidebarVisible, setSidebarVisible] = useState(true);
   const [history, setHistory] = useState<NavigationHistory>(emptyHistory);
   // Set when a load is a history traversal, so it doesn't push a new entry.
   const traversingRef = useRef(false);
@@ -1083,6 +1084,21 @@ function App(): React.JSX.Element {
         event.metaKey &&
         !event.ctrlKey &&
         !event.altKey &&
+        !event.shiftKey &&
+        event.key.toLowerCase() === "s"
+      ) {
+        if (!showPermissionDialog) {
+          event.preventDefault();
+          setSidebarVisible((visible) => !visible);
+        }
+
+        return;
+      }
+
+      if (
+        event.metaKey &&
+        !event.ctrlKey &&
+        !event.altKey &&
         event.shiftKey &&
         event.key.toLowerCase() === "g"
       ) {
@@ -1168,17 +1184,19 @@ function App(): React.JSX.Element {
 
   return (
     <div className="flex h-full bg-background text-foreground">
-      <Sidebar
-        favorites={favorites}
-        locations={locations}
-        activePath={barPath === "" ? null : barPath}
-        disabled={state.phase === "renaming"}
-        onOpen={openSidebarPath}
-        onMove={moveFavorite}
-        onAddFolders={addFavorites}
-        onCommand={runFavoriteCommand}
-        onRestoreDefaults={restoreDefaults}
-      />
+      {sidebarVisible ? (
+        <Sidebar
+          favorites={favorites}
+          locations={locations}
+          activePath={barPath === "" ? null : barPath}
+          disabled={state.phase === "renaming"}
+          onOpen={openSidebarPath}
+          onMove={moveFavorite}
+          onAddFolders={addFavorites}
+          onCommand={runFavoriteCommand}
+          onRestoreDefaults={restoreDefaults}
+        />
+      ) : null}
 
       <div className="flex min-w-0 flex-1 flex-col">
         <CustomTitleBar
@@ -1186,6 +1204,7 @@ function App(): React.JSX.Element {
           canGoForward={canGoForward(history)}
           folderName={barName}
           folderPath={barPath}
+          trafficLightsOverTitleBar={!sidebarVisible}
           onBack={goBack}
           onForward={goForward}
         />
