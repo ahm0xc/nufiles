@@ -1,4 +1,3 @@
-import type { MouseEvent } from "react";
 import type { ContextMenuCommand, ContextMenuGroup } from "../../../shared/files";
 
 export interface CommandDefinition<Id extends string> {
@@ -11,18 +10,22 @@ export interface CommandDefinition<Id extends string> {
   checked?: boolean;
 }
 
+/** Where the menu opens, in window coordinates. */
+export interface MenuAnchor {
+  x: number;
+  y: number;
+}
+
 /**
- * Opens the command groups as a native menu at the pointer, then hands the
+ * Opens the command groups as a native menu at `anchor`, then hands the
  * chosen id to `onCommand`. Dismissing the menu runs nothing.
  */
 export async function openCommandMenu<Id extends string>(
-  event: MouseEvent,
+  anchor: MenuAnchor,
   groups: CommandDefinition<Id>[][],
   onCommand: (id: Id) => void,
   isDisabled?: (id: Id) => boolean,
 ): Promise<void> {
-  event.preventDefault();
-
   const menu: ContextMenuGroup[] = groups.map((group) =>
     group.map((command): ContextMenuCommand => ({
       id: command.id,
@@ -37,8 +40,8 @@ export async function openCommandMenu<Id extends string>(
   try {
     const id = await window.api.files.showContextMenu({
       groups: menu,
-      x: event.clientX,
-      y: event.clientY,
+      x: anchor.x,
+      y: anchor.y,
     });
 
     if (id !== null) {
@@ -47,4 +50,9 @@ export async function openCommandMenu<Id extends string>(
   } catch {
     // The menu could not be opened, so there is no command to run.
   }
+}
+
+/** The pointer position a mouse event asks the menu to open at. */
+export function menuAnchorOf(event: { clientX: number; clientY: number }): MenuAnchor {
+  return { x: event.clientX, y: event.clientY };
 }

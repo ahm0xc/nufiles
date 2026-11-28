@@ -1,5 +1,6 @@
 /* oxlint-disable jsx-a11y/prefer-tag-over-role, jsx-a11y/interactive-supports-focus, jsx-a11y/click-events-have-key-events -- keyboard-driven listbox; focus stays on the document */
 import { useEffect, useRef } from "react";
+import type { RefObject } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { kindLabel } from "../../shared/files";
 import type { DirectoryListing, FileEntry } from "../../shared/files";
@@ -7,7 +8,7 @@ import type { ColumnKey, Columns } from "../../shared/columns";
 import type { SortKey, SortOrder } from "../../shared/sorting";
 import { PARENT_ROW_PATH } from "./fileBrowser";
 import type { Selection } from "./fileBrowser";
-import { openCommandMenu } from "./lib/commandMenu";
+import { menuAnchorOf, openCommandMenu } from "./lib/commandMenu";
 import { dragImageDataUrl } from "./lib/dragImage";
 import { beginDrag } from "./lib/dragSource";
 import {
@@ -120,8 +121,9 @@ function ListHeader({ sort, columns, onSort, onToggleColumn }: ListHeaderProps):
   const visible = visibleColumns(columns);
 
   const columnMenu = (event: React.MouseEvent): void => {
+    event.preventDefault();
     openCommandMenu(
-      event,
+      menuAnchorOf(event),
       [
         columnDefinitions.map(({ key, label }) => ({
           id: key,
@@ -269,6 +271,7 @@ function FileRow({
       onContextMenu={
         menu
           ? (event) => {
+              event.preventDefault();
               event.stopPropagation();
 
               if (!selected) {
@@ -278,7 +281,7 @@ function FileRow({
               const entries = selected ? selectionEntries : [entry];
 
               openCommandMenu(
-                event,
+                menuAnchorOf(event),
                 entryCommandGroups,
                 (id) => onMenuCommand(id, { kind: "selection", entries }),
                 (id) => isFileCommandDisabled(id, entries.length),
@@ -372,6 +375,8 @@ function FileRow({
 interface FileListProps {
   listing: DirectoryListing;
   selection: Selection;
+  /** The element of the active row, so a keyboard command can anchor its menu to it. */
+  activeRowRef: RefObject<HTMLDivElement | null>;
   renaming: { entry: FileEntry; draft: string } | null;
   cutPaths: string[];
   dimmed: boolean;
@@ -391,6 +396,7 @@ interface FileListProps {
 export function FileList({
   listing,
   selection,
+  activeRowRef,
   renaming,
   cutPaths,
   dimmed,
@@ -406,15 +412,13 @@ export function FileList({
   onCommit,
   onCancel,
 }: FileListProps): React.JSX.Element {
-  const activeRef = useRef<HTMLDivElement>(null);
-
   useEffect(() => {
     if (selection.activePath === null) {
       return;
     }
 
-    activeRef.current?.scrollIntoView({ block: "nearest" });
-  }, [selection.activePath]);
+    activeRowRef.current?.scrollIntoView({ block: "nearest" });
+  }, [selection.activePath, activeRowRef]);
 
   const empty = listing.entries.length === 0;
 
@@ -423,7 +427,9 @@ export function FileList({
       return;
     }
 
-    openCommandMenu(event, backgroundCommandGroups, (id) =>
+    event.preventDefault();
+
+    openCommandMenu(menuAnchorOf(event), backgroundCommandGroups, (id) =>
       onMenuCommand(id, { kind: "background", directory: listing.path }),
     );
   };
@@ -492,7 +498,7 @@ export function FileList({
         className={`${empty ? "shrink-0" : "flex-1"} overflow-y-auto py-1 ${dimmed ? "pointer-events-none opacity-60" : ""}`}
       >
         {showParent ? (
-          <div ref={selection.activePath === PARENT_ROW_PATH ? activeRef : null}>
+          <div ref={selection.activePath === PARENT_ROW_PATH ? activeRowRef : null}>
             <ParentRow
               selected={parentSelected}
               shape={shapeFor(PARENT_ROW_PATH)}
@@ -502,7 +508,7 @@ export function FileList({
           </div>
         ) : null}
         {listing.entries.map((entry) => (
-          <div key={entry.path} ref={selection.activePath === entry.path ? activeRef : null}>
+          <div key={entry.path} ref={selection.activePath === entry.path ? activeRowRef : null}>
             <FileRow
               entry={entry}
               selected={selection.paths.includes(entry.path)}

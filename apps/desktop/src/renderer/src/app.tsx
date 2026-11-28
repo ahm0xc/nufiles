@@ -39,6 +39,8 @@ import {
 } from "./lib/navigationHistory";
 import type { NavigationHistory } from "./lib/navigationHistory";
 import type { FileCommandId, MenuTarget } from "./lib/fileCommands";
+import { entryCommandGroups, isFileCommandDisabled } from "./lib/fileCommands";
+import { openCommandMenu } from "./lib/commandMenu";
 import type { FavoriteCommandId } from "./lib/favoriteCommands";
 import { typeAheadAppend, typeAheadBackspace } from "./lib/typeAhead";
 import type { TypeAheadState } from "./lib/typeAhead";
@@ -163,6 +165,8 @@ function App(): React.JSX.Element {
   const [history, setHistory] = useState<NavigationHistory>(emptyHistory);
   // Set when a load is a history traversal, so it doesn't push a new entry.
   const traversingRef = useRef(false);
+  // The active row's element, so ⌘↵ can open its menu where the row sits.
+  const activeRowRef = useRef<HTMLDivElement | null>(null);
 
   const recordHistory = useCallback((path: string): void => {
     setHistory((current) => pushHistory(current, path));
@@ -1069,6 +1073,38 @@ function App(): React.JSX.Element {
         !event.ctrlKey &&
         !event.altKey &&
         !event.shiftKey &&
+        event.key === "Enter"
+      ) {
+        if (!showPermissionDialog && state.phase === "browsing" && !event.repeat) {
+          event.preventDefault();
+          clearTypeAhead();
+
+          const entries = state.listing.entries.filter((entry) =>
+            state.selection.paths.includes(entry.path),
+          );
+
+          if (entries.length > 0) {
+            const row = activeRowRef.current?.getBoundingClientRect();
+
+            void openCommandMenu(
+              row
+                ? { x: row.left + 24, y: row.bottom }
+                : { x: window.innerWidth / 2, y: window.innerHeight / 2 },
+              entryCommandGroups,
+              (id) => void runFileCommand(id, { kind: "selection", entries }),
+              (id) => isFileCommandDisabled(id, entries.length),
+            );
+          }
+        }
+
+        return;
+      }
+
+      if (
+        event.metaKey &&
+        !event.ctrlKey &&
+        !event.altKey &&
+        !event.shiftKey &&
         event.key.toLowerCase() === "f"
       ) {
         if (!showPermissionDialog && state.phase === "browsing") {
@@ -1152,6 +1188,7 @@ function App(): React.JSX.Element {
   }, [
     state,
     performFileShortcut,
+    runFileCommand,
     goBack,
     goForward,
     showPermissionDialog,
@@ -1213,6 +1250,7 @@ function App(): React.JSX.Element {
           <FileList
             listing={displayedListing}
             selection={displayedSelection}
+            activeRowRef={activeRowRef}
             renaming={renaming}
             cutPaths={cutPaths}
             dimmed={state.phase === "loading"}
@@ -1264,6 +1302,7 @@ function App(): React.JSX.Element {
           {showStatusDetails && selectedCount === 1 ? (
             <StatusHint keycap="Space" label="Preview" />
           ) : null}
+          {showStatusDetails && selectedCount > 0 ? <StatusHint keycap="⌘↵" label="Menu" /> : null}
           {showStatusDetails ? <StatusHint keycap="Type" label="to jump" /> : null}
           {showStatusDetails ? <StatusHint keycap="⌘F" label="Search" /> : null}
           {state.phase === "loading" ? <span className="shrink-0">Loading…</span> : null}

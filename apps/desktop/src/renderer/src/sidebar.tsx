@@ -4,7 +4,7 @@ import { AppWindow, Cloud, Download, Film, Folder, HardDrive, House, Monitor } f
 import type { LucideIcon } from "lucide-react";
 import type { Favorite, FavoriteKind } from "../../shared/favorites";
 import type { LocationEntry, LocationKind } from "../../shared/locations";
-import { openCommandMenu } from "./lib/commandMenu";
+import { menuAnchorOf, openCommandMenu } from "./lib/commandMenu";
 import { dropIndexAt } from "./lib/dropIndex";
 import { takeDraggedPaths } from "./lib/dragSource";
 import { favoriteCommandGroups, sidebarCommandGroups } from "./lib/favoriteCommands";
@@ -196,9 +196,12 @@ export function Sidebar({
                 active={activePath === favorite.path}
                 data-favorite-row=""
                 draggable={!disabled}
-                onContextMenu={(event) =>
-                  openCommandMenu(event, favoriteCommandGroups, (id) => onCommand(id, favorite))
-                }
+                onContextMenu={(event) => {
+                  event.preventDefault();
+                  openCommandMenu(menuAnchorOf(event), favoriteCommandGroups, (id) =>
+                    onCommand(id, favorite),
+                  );
+                }}
                 onDragStart={(event) => {
                   event.dataTransfer.effectAllowed = "move";
                   event.dataTransfer.setData(favoriteDragType, favorite.path);
@@ -232,9 +235,10 @@ export function Sidebar({
 
         <div
           className="flex-1"
-          onContextMenu={(event) =>
-            openCommandMenu(event, sidebarCommandGroups, () => onRestoreDefaults())
-          }
+          onContextMenu={(event) => {
+            event.preventDefault();
+            openCommandMenu(menuAnchorOf(event), sidebarCommandGroups, () => onRestoreDefaults());
+          }}
         />
       </nav>
     </aside>
