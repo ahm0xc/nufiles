@@ -37,6 +37,23 @@ export function formatDate(ms: number): string {
   return dateFormatter.format(ms);
 }
 
+/** The path as the user thinks of it, with the home folder shortened to `~`. */
+export function displayPath(path: string, home: string | null): string {
+  if (!home || home === "/") {
+    return path;
+  }
+
+  if (path === home) {
+    return "~";
+  }
+
+  if (path.startsWith(`${home}/`)) {
+    return `~${path.slice(home.length)}`;
+  }
+
+  return path;
+}
+
 export function renameSelectionEnd(name: string, kind: EntryKind): number {
   if (kind === "directory") {
     return name.length;

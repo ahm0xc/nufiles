@@ -43,6 +43,7 @@ import {
 import { showContextMenu } from "./contextMenu";
 import { readColumns, setColumns } from "./columns";
 import { readLocations, watchLocations } from "./locations";
+import { completePath, resolvePathTarget } from "./pathCompletion";
 import { createThumbnailer } from "./thumbnails";
 import { previewScheme, readTextPreview } from "./preview";
 import { previewFileResponse } from "./previewProtocol";
@@ -197,6 +198,12 @@ app.whenReady().then(() => {
   ipcMain.handle(filesChannel.setColumns, (_event, columns: Columns) => setColumns(columns));
   ipcMain.handle(filesChannel.rename, (_event, path: string, newName: string) =>
     renameEntry(path, newName),
+  );
+  ipcMain.handle(filesChannel.completePath, (_event, text: string, base: string) =>
+    completePath(text, base),
+  );
+  ipcMain.handle(filesChannel.resolvePath, (_event, text: string, base: string) =>
+    resolvePathTarget(text, base),
   );
   ipcMain.handle(filesChannel.thumbnail, (_event, request: ThumbnailRequest) =>
     thumbnailer.thumbnail(request),

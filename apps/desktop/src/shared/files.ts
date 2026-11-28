@@ -94,6 +94,26 @@ export type ListResult =
 
 export type OpenResult = { ok: true } | { ok: false; message: string };
 
+/** A folder offered while a path is being typed in the Go to Folder dialog. */
+export interface PathCompletion {
+  name: string;
+  path: string;
+}
+
+export interface PathCompletionResult {
+  /** The folder the entries were read from, or null when it can't be read. */
+  directory: string | null;
+  entries: PathCompletion[];
+}
+
+/** Where a typed path points: a folder to browse, or a file to select in its folder. */
+export interface PathTarget {
+  path: string;
+  kind: EntryKind;
+}
+
+export type ResolvePathResult = { ok: true; target: PathTarget } | { ok: false; message: string };
+
 export type ClipboardMode = "copy" | "cut";
 
 export type FileShortcut = "copy" | "cut" | "paste";
@@ -156,6 +176,13 @@ export interface FilesApi {
   columns(): Promise<Columns>;
   setColumns(columns: Columns): Promise<void>;
   rename(path: string, newName: string): Promise<void>;
+  /**
+   * Folders that complete `text`, resolved against `base`. A trailing slash
+   * lists that folder itself, so typing `/Users/` suggests its subfolders.
+   */
+  completePath(text: string, base: string): Promise<PathCompletionResult>;
+  /** Resolves `text` against `base`, expanding `~`, so the dialog can open it. */
+  resolvePath(text: string, base: string): Promise<ResolvePathResult>;
   openPath(path: string): Promise<OpenResult>;
   openPermissionSettings(): Promise<void>;
   thumbnail(request: ThumbnailRequest): Promise<ThumbnailResult>;
@@ -250,6 +277,8 @@ export const filesChannel = {
   columns: "files:columns",
   setColumns: "files:setColumns",
   rename: "files:rename",
+  completePath: "files:completePath",
+  resolvePath: "files:resolvePath",
   openPath: "files:openPath",
   openPermissions: "files:openPermissions",
   thumbnail: "files:thumbnail",

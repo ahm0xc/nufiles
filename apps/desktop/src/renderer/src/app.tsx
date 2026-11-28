@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { FolderX } from "lucide-react";
-import { isAppBundle } from "../../shared/files";
-import type { DirectoryListing, FileEntry, FileShortcut, ListResult } from "../../shared/files";
+import { isAppBundle, isAppBundleName } from "../../shared/files";
+import type {
+  DirectoryListing,
+  FileEntry,
+  FileShortcut,
+  ListResult,
+  PathTarget,
+} from "../../shared/files";
 import type { Favorite } from "../../shared/favorites";
 import type { LocationEntry } from "../../shared/locations";
 import { nextSortOrder } from "../../shared/sorting";
@@ -20,6 +26,9 @@ import {
 } from "./fileBrowser";
 import { CustomTitleBar } from "./customTitleBar";
 import { FileList } from "./fileList";
+import { GoToPathDialog } from "./goToPathDialog";
+import { displayPath } from "./lib/format";
+import { Keycap } from "./keycap";
 import {
   canGoBack,
   canGoForward,
@@ -58,22 +67,6 @@ function folderNameOf(path: string): string {
   return path.split("/").findLast((segment) => segment.length > 0) ?? path;
 }
 
-function displayPath(path: string, home: string | null): string {
-  if (!home || home === "/") {
-    return path;
-  }
-
-  if (path === home) {
-    return "~";
-  }
-
-  if (path.startsWith(`${home}/`)) {
-    return `~${path.slice(home.length)}`;
-  }
-
-  return path;
-}
-
 function isTextInput(target: EventTarget | null): boolean {
   return (
     target instanceof HTMLInputElement ||
@@ -92,15 +85,6 @@ function typeAheadCharacter(event: KeyboardEvent): string | null {
   }
 
   return event.key;
-}
-
-/** A shortcut key, set like the keys on the Mac keyboard. */
-function Keycap({ children }: { children: string }): React.JSX.Element {
-  return (
-    <kbd className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-[4px] border border-border bg-card px-1 font-sans text-[10px] font-medium text-muted-foreground">
-      {children}
-    </kbd>
-  );
 }
 
 function StatusHint({ keycap, label }: { keycap: string; label: string }): React.JSX.Element {
@@ -171,6 +155,7 @@ function App(): React.JSX.Element {
   const [columns, setColumns] = useState<Columns>(defaultColumns);
   const [cutPaths, setCutPaths] = useState<string[]>([]);
   const [quickLookOpen, setQuickLookOpen] = useState(false);
+  const [goToPathOpen, setGoToPathOpen] = useState(false);
   const [history, setHistory] = useState<NavigationHistory>(emptyHistory);
   // Set when a load is a history traversal, so it doesn't push a new entry.
   const traversingRef = useRef(false);
@@ -338,6 +323,27 @@ function App(): React.JSX.Element {
       void load(path, null);
     },
     [state, load],
+  );
+
+  const closeGoToPath = useCallback((): void => setGoToPathOpen(false), []);
+
+  const goToTarget = useCallback(
+    (target: PathTarget): void => {
+      setGoToPathOpen(false);
+      clearTypeAhead();
+
+      if (state.phase === "browsing") {
+        setRetained({ listing: state.listing, selection: state.selection });
+      }
+
+      // A file, or an app bundle, is shown where it lives rather than opened.
+      if (target.kind === "directory" && !isAppBundleName(folderNameOf(target.path))) {
+        void load(target.path, null);
+      } else {
+        void load(parentPath(target.path), target.path);
+      }
+    },
+    [state, load, clearTypeAhead],
   );
 
   const moveFavorite = useCallback(async (path: string, toIndex: number): Promise<void> => {
@@ -599,6 +605,12 @@ function App(): React.JSX.Element {
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent): void {
+      // The dialog owns the keyboard while it is up, even if a click moved
+      // focus off its input.
+      if (goToPathOpen) {
+        return;
+      }
+
       if (showPermissionDialog) {
         if (event.key === "Escape") {
           event.preventDefault();
@@ -767,6 +779,7 @@ function App(): React.JSX.Element {
     load,
     cancelRename,
     showPermissionDialog,
+    goToPathOpen,
     goUp,
     clearTypeAhead,
     quickLookOpen,
@@ -995,7 +1008,9 @@ function App(): React.JSX.Element {
     [state, runFileCommand],
   );
 
-  const fileShortcutsActive = state.phase === "browsing" && !showPermissionDialog;
+  // The path input needs the native Edit shortcuts while the dialog is open, so
+  // the file selection lets go of them for as long as it is up.
+  const fileShortcutsActive = state.phase === "browsing" && !showPermissionDialog && !goToPathOpen;
 
   useEffect(() => {
     void window.api.files.setFileShortcutScope(fileShortcutsActive).catch(() => undefined);
@@ -1007,7 +1022,23 @@ function App(): React.JSX.Element {
 
   useEffect(() => {
     function onShortcut(event: KeyboardEvent): void {
-      if (isTextInput(event.target)) {
+      if (goToPathOpen || isTextInput(event.target)) {
+        return;
+      }
+
+      if (
+        event.metaKey &&
+        !event.ctrlKey &&
+        !event.altKey &&
+        event.shiftKey &&
+        event.key.toLowerCase() === "g"
+      ) {
+        if (!showPermissionDialog) {
+          event.preventDefault();
+          clearTypeAhead();
+          setGoToPathOpen(true);
+        }
+
         return;
       }
 
@@ -1049,7 +1080,15 @@ function App(): React.JSX.Element {
     return () => {
       window.removeEventListener("keydown", onShortcut);
     };
-  }, [state, performFileShortcut, goBack, goForward]);
+  }, [
+    state,
+    performFileShortcut,
+    goBack,
+    goForward,
+    showPermissionDialog,
+    goToPathOpen,
+    clearTypeAhead,
+  ]);
 
   const renaming = state.phase === "renaming" ? { entry: state.entry, draft: state.draft } : null;
 
@@ -1059,6 +1098,9 @@ function App(): React.JSX.Element {
     state.phase === "browsing" || state.phase === "renaming" ? state.listing.path : state.path;
 
   const barName = barPath === "" ? "" : barPath === home ? "Home" : folderNameOf(barPath);
+
+  // A relative path typed in the dialog starts at the folder that is open.
+  const goToPathBase = barPath === "" ? (home ?? "/") : barPath;
 
   const barError = state.phase === "renaming" ? state.error : null;
 
@@ -1173,6 +1215,15 @@ function App(): React.JSX.Element {
           onOpenSettings={() => void window.api.files.openPermissionSettings()}
           onRetry={() => void load(permissionError.path, null)}
           onDismiss={() => setPermissionDismissed(true)}
+        />
+      ) : null}
+
+      {goToPathOpen ? (
+        <GoToPathDialog
+          baseDirectory={goToPathBase}
+          home={home}
+          onClose={closeGoToPath}
+          onGo={goToTarget}
         />
       ) : null}
     </div>
