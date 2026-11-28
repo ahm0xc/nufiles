@@ -215,6 +215,11 @@ function ParentRow({ selected, shape, columns, onOpen }: ParentRowProps): React.
   );
 }
 
+interface SelectModifiers {
+  shiftKey: boolean;
+  metaKey: boolean;
+}
+
 interface FileRowProps {
   entry: FileEntry;
   selected: boolean;
@@ -225,7 +230,7 @@ interface FileRowProps {
   columns: Columns;
   selectionEntries: FileEntry[];
   onMenuCommand: (id: FileCommandId, target: MenuTarget) => void;
-  onSelect: (path: string, shiftKey: boolean) => void;
+  onSelect: (path: string, modifiers: SelectModifiers) => void;
   onOpen: () => void;
   onDraft: (value: string) => void;
   onCommit: (value: string) => void;
@@ -267,7 +272,7 @@ function FileRow({
               event.stopPropagation();
 
               if (!selected) {
-                onSelect(entry.path, false);
+                onSelect(entry.path, { shiftKey: false, metaKey: false });
               }
 
               const entries = selected ? selectionEntries : [entry];
@@ -286,7 +291,9 @@ function FileRow({
         role="option"
         aria-selected={selected}
         draggable={!renaming}
-        onClick={(event) => onSelect(entry.path, event.shiftKey)}
+        onClick={(event) =>
+          onSelect(entry.path, { shiftKey: event.shiftKey, metaKey: event.metaKey })
+        }
         onDoubleClick={onOpen}
         onDragStart={(event) => {
           // Cancel the HTML5 drag (it would carry text) and hand the real
@@ -294,7 +301,7 @@ function FileRow({
           event.preventDefault();
 
           if (!inSelection) {
-            onSelect(entry.path, false);
+            onSelect(entry.path, { shiftKey: false, metaKey: false });
           }
 
           const paths = inSelection ? selectionPaths : [entry.path];
@@ -372,7 +379,7 @@ interface FileListProps {
   columns: Columns;
   onSort: (key: SortKey) => void;
   onToggleColumn: (key: ColumnKey) => void;
-  onSelect: (path: string, shiftKey: boolean) => void;
+  onSelect: (path: string, modifiers: SelectModifiers) => void;
   onOpenParent: () => void;
   onOpenEntry: (entry: FileEntry) => void;
   onMenuCommand: (id: FileCommandId, target: MenuTarget) => void;

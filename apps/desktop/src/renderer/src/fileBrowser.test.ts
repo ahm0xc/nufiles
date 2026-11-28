@@ -237,3 +237,60 @@ describe("fileBrowserReducer sort", () => {
     expect(state).toBe(browsing);
   });
 });
+
+describe("fileBrowserReducer toggle", () => {
+  const listing: DirectoryListing = {
+    path: "/tmp",
+    sort: defaultSortOrder,
+    entries: entries("a.txt", "b.txt", "c.txt"),
+  };
+  const browsing: BrowserState = {
+    phase: "browsing",
+    listing,
+    selection: { paths: [path("a.txt")], anchorPath: path("a.txt"), activePath: path("a.txt") },
+  };
+
+  test("adds an unselected entry to the selection", () => {
+    const state = fileBrowserReducer(browsing, { type: "toggle", path: path("c.txt") });
+
+    expect(state.phase === "browsing" && state.selection).toEqual({
+      paths: [path("a.txt"), path("c.txt")],
+      anchorPath: path("c.txt"),
+      activePath: path("c.txt"),
+    });
+  });
+
+  test("removes a selected entry from the selection", () => {
+    const selected: BrowserState = {
+      ...browsing,
+      selection: {
+        paths: [path("a.txt"), path("c.txt")],
+        anchorPath: path("c.txt"),
+        activePath: path("c.txt"),
+      },
+    };
+    const state = fileBrowserReducer(selected, { type: "toggle", path: path("c.txt") });
+
+    expect(state.phase === "browsing" && state.selection).toEqual({
+      paths: [path("a.txt")],
+      anchorPath: path("c.txt"),
+      activePath: path("a.txt"),
+    });
+  });
+
+  test("deselects the last entry down to an empty selection", () => {
+    const state = fileBrowserReducer(browsing, { type: "toggle", path: path("a.txt") });
+
+    expect(state.phase === "browsing" && state.selection).toEqual({
+      paths: [],
+      anchorPath: path("a.txt"),
+      activePath: null,
+    });
+  });
+
+  test("ignores an entry that is not in the listing", () => {
+    const state = fileBrowserReducer(browsing, { type: "toggle", path: path("gone.txt") });
+
+    expect(state).toBe(browsing);
+  });
+});

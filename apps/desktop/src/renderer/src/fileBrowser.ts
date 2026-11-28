@@ -28,6 +28,7 @@ export type BrowserAction =
   | { type: "sort"; path: string; order: SortOrder }
   | { type: "select"; path: string }
   | { type: "extend"; path: string; parentVisible: boolean }
+  | { type: "toggle"; path: string }
   | { type: "startRename" }
   | { type: "draft"; value: string }
   | { type: "renameFailed"; message: string }
@@ -199,11 +200,29 @@ export function fileBrowserReducer(state: BrowserState, action: BrowserAction): 
         return state;
       }
 
-      const exists =
-        action.path === PARENT_ROW_PATH ||
-        state.listing.entries.some((entry) => entry.path === action.path);
+      return isVisible(action.path, state.listing)
+        ? { ...state, selection: single(action.path) }
+        : state;
+    }
 
-      return exists ? { ...state, selection: single(action.path) } : state;
+    case "toggle": {
+      if (state.phase !== "browsing" || !isVisible(action.path, state.listing)) {
+        return state;
+      }
+
+      const selected = state.selection.paths.includes(action.path);
+      const paths = selected
+        ? state.selection.paths.filter((path) => path !== action.path)
+        : [...state.selection.paths, action.path];
+
+      return {
+        ...state,
+        selection: {
+          paths,
+          anchorPath: action.path,
+          activePath: selected ? (paths.at(-1) ?? null) : action.path,
+        },
+      };
     }
 
     case "extend": {

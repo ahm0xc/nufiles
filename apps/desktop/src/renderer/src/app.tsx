@@ -1105,10 +1105,12 @@ function App(): React.JSX.Element {
             columns={columns}
             onSort={changeSort}
             onToggleColumn={changeColumns}
-            onSelect={(path, shiftKey) => {
+            onSelect={(path, { shiftKey, metaKey }) => {
               clearTypeAhead();
 
-              if (shiftKey) {
+              if (metaKey) {
+                dispatch({ type: "toggle", path });
+              } else if (shiftKey) {
                 dispatch({ type: "extend", path, parentVisible: showParent });
               } else {
                 dispatch({ type: "select", path });
