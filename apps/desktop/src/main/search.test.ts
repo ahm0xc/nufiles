@@ -129,6 +129,20 @@ describe("searchTree", () => {
     expect(summary.seen).toBeGreaterThan(hits.length);
   });
 
+  test("scores an exact name above a prefix, and a prefix above a substring", async () => {
+    const root = await fixture();
+
+    await writeFile(join(root, "report"), "");
+
+    const { hits } = await collect(request(root, "report"));
+    const scoreOf = (name: string): number | undefined =>
+      hits.find((hit) => hit.name === name)?.score;
+
+    expect(scoreOf("report")).toBe(0);
+    expect(scoreOf("Report.pdf")).toBe(1);
+    expect(scoreOf("report-notes.md")).toBe(1);
+  });
+
   test("stops at the limit and says so", async () => {
     const root = await fixture();
     const { hits, summary } = await collect(request(root, "report", { limit: 2 }));

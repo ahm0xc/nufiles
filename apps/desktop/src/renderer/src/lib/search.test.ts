@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import type { SearchBatch, SearchHit } from "../../../shared/search";
-import { emptySearch, mergeHits, searchReducer } from "./search";
+import { emptySearch, matchRange, mergeHits, searchReducer } from "./search";
 import type { SearchView } from "./search";
 
-function hit(name: string, parent = "/root"): SearchHit {
+function hit(name: string, score: SearchHit["score"] = 1, parent = "/root"): SearchHit {
   return {
     name,
     path: `${parent}/${name}`,
@@ -12,6 +12,7 @@ function hit(name: string, parent = "/root"): SearchHit {
     modifiedAtMs: 0,
     createdAtMs: 0,
     relativePath: name,
+    score,
   };
 }
 
@@ -45,7 +46,7 @@ describe("searchReducer", () => {
     expect(after.query).toBe("a ");
   });
 
-  test("merges batches in name order and drops duplicate paths", () => {
+  test("merges batches and drops duplicate paths", () => {
     const state = searchReducer(searching("t"), {
       type: "batch",
       batch: batch("t", [hit("zebra.ts"), hit("alpha.ts")]),
@@ -55,7 +56,21 @@ describe("searchReducer", () => {
       batch: batch("t", [hit("alpha.ts"), hit("middle.ts")]),
     });
 
-    expect(after.hits.map((entry) => entry.name)).toEqual(["alpha.ts", "middle.ts", "zebra.ts"]);
+    expect(after.hits.map((entry) => entry.name)).toEqual(["alpha.ts", "zebra.ts", "middle.ts"]);
+  });
+
+  test("puts an exact name above a prefix, and a prefix above a substring", () => {
+    const merged = mergeHits(
+      [],
+      [hit("notes.ts", 2), hit("tsconfig.json", 1), hit("types.ts", 1), hit("ts", 0)],
+    );
+
+    expect(merged.map((entry) => entry.name)).toEqual([
+      "ts",
+      "types.ts",
+      "tsconfig.json",
+      "notes.ts",
+    ]);
   });
 
   test("drops a batch from a query that has been left behind", () => {
@@ -86,5 +101,22 @@ describe("searchReducer", () => {
     const many = Array.from({ length: 5 }, (_, index) => hit(`f${index}.txt`));
 
     expect(mergeHits([], many, 3)).toHaveLength(3);
+  });
+});
+
+describe("matchRange", () => {
+  test("marks a match at the start, in the middle and at the end", () => {
+    expect(matchRange("search.ts", "sea")).toEqual({ start: 0, end: 3 });
+    expect(matchRange("typeAhead.ts", "ahead")).toEqual({ start: 4, end: 9 });
+    expect(matchRange("search.ts", "ts")).toEqual({ start: 7, end: 9 });
+  });
+
+  test("matches regardless of case, keeping the name's own letters", () => {
+    expect(matchRange("README.md", "readme")).toEqual({ start: 0, end: 6 });
+  });
+
+  test("has nothing to mark when the name does not match", () => {
+    expect(matchRange("search.ts", "zzz")).toBeNull();
+    expect(matchRange("search.ts", "  ")).toBeNull();
   });
 });

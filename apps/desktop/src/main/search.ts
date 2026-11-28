@@ -2,7 +2,7 @@ import { opendir } from "node:fs/promises";
 import type { Dir } from "node:fs";
 import { join, relative } from "node:path";
 import { isAppBundleName } from "../shared/files";
-import { matchesName } from "../shared/search";
+import { scoreName } from "../shared/search";
 import type { SearchBatch, SearchHit, SearchRequest, SearchSummary } from "../shared/search";
 import { entryFromDirent } from "./entries";
 
@@ -77,7 +77,9 @@ export async function* searchTree(
         stack.push(path);
       }
 
-      if (!matchesName(dirent.name, request.query)) {
+      const score = scoreName(dirent.name, request.query);
+
+      if (score === null) {
         continue;
       }
 
@@ -89,7 +91,7 @@ export async function* searchTree(
       }
 
       hits += 1;
-      batch.push({ ...entry, relativePath: relative(request.root, path) });
+      batch.push({ ...entry, relativePath: relative(request.root, path), score });
 
       if (hits >= request.limit) {
         truncated = true;

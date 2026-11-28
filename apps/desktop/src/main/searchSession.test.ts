@@ -11,6 +11,7 @@ const hit = (name: string): SearchHit => ({
   modifiedAtMs: 0,
   createdAtMs: 0,
   relativePath: name,
+  score: 1,
 });
 
 const request = (query: string): SearchRequest => ({

@@ -19,9 +19,25 @@ export const emptySearch: SearchView = {
 
 export type SearchAction = { type: "query"; query: string } | { type: "batch"; batch: SearchBatch };
 
-/** Hits arrive in disk order, so the list is sorted by name to stay readable. */
+/**
+ * Hits arrive in disk order, so the list is ordered by how well the name
+ * matched, then by the shortest name, which is the one a typist meant.
+ */
 export function compareHits(a: SearchHit, b: SearchHit): number {
-  return a.name.localeCompare(b.name) || a.path.localeCompare(b.path);
+  return (
+    a.score - b.score ||
+    a.name.length - b.name.length ||
+    a.name.localeCompare(b.name) ||
+    a.path.localeCompare(b.path)
+  );
+}
+
+/** Where the query sits in the name, so the match can be marked. */
+export function matchRange(name: string, query: string): { start: number; end: number } | null {
+  const needle = query.trim().toLowerCase();
+  const start = needle === "" ? -1 : name.toLowerCase().indexOf(needle);
+
+  return start === -1 ? null : { start, end: start + needle.length };
 }
 
 /**

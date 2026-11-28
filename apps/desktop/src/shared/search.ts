@@ -4,6 +4,8 @@ import type { FileEntry } from "./files";
 export interface SearchHit extends FileEntry {
   /** The path from the searched root, so two files with one name read apart. */
   relativePath: string;
+  /** How well the name matched, lower being better. */
+  score: MatchScore;
 }
 
 export interface SearchRequest {
@@ -42,12 +44,37 @@ export interface SearchBatch {
   truncated: boolean;
 }
 
+/** How the name matched: the whole name, its start, or somewhere inside. */
+export type MatchScore = 0 | 1 | 2;
+
 /**
- * Whether `name` contains `query`, ignoring case. An empty query matches
+ * How well `name` matches `query`, or null when it does not match at all.
+ * Lower is better: 0 is the whole name, 1 starts with the query, 2 contains it.
+ */
+export function scoreName(name: string, query: string): MatchScore | null {
+  const needle = query.trim().toLowerCase();
+
+  if (needle.length === 0) {
+    return null;
+  }
+
+  const folded = name.toLowerCase();
+
+  if (folded === needle) {
+    return 0;
+  }
+
+  if (folded.startsWith(needle)) {
+    return 1;
+  }
+
+  return folded.includes(needle) ? 2 : null;
+}
+
+/**
+ * Whether `name` matches `query`, ignoring case. An empty query matches
  * nothing, so opening search never walks the whole tree.
  */
 export function matchesName(name: string, query: string): boolean {
-  const needle = query.trim().toLowerCase();
-
-  return needle.length > 0 && name.toLowerCase().includes(needle);
+  return scoreName(name, query) !== null;
 }

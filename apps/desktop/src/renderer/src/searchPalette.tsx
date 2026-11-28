@@ -12,7 +12,7 @@ import {
 import { parentPath } from "./fileBrowser";
 import { displayPath } from "./lib/format";
 import { fileIconUrl } from "./lib/fileIcons";
-import { emptySearch, searchReducer } from "./lib/search";
+import { emptySearch, matchRange, searchReducer } from "./lib/search";
 import { Keycap } from "./keycap";
 
 /** Long enough to swallow a burst of keys, short enough to feel immediate. */
@@ -25,6 +25,25 @@ interface SearchPaletteProps {
   onClose: () => void;
   /** `openWithApp` is set by ⌘Enter and only means something for a file. */
   onChoose: (hit: SearchHit, openWithApp: boolean) => void;
+}
+
+/** The name with the part the query matched marked. */
+function HitName({ name, query }: { name: string; query: string }): React.JSX.Element {
+  const range = matchRange(name, query);
+
+  if (range === null) {
+    return <>{name}</>;
+  }
+
+  return (
+    <>
+      {name.slice(0, range.start)}
+      <span className="rounded-[3px] bg-primary/15 text-foreground">
+        {name.slice(range.start, range.end)}
+      </span>
+      {name.slice(range.end)}
+    </>
+  );
 }
 
 /**
@@ -117,6 +136,17 @@ export function SearchPalette({
         ? "No matches."
         : "Searching…";
 
+  const status =
+    view.phase === "idle"
+      ? "Type a name to search this folder"
+      : view.phase === "searching"
+        ? hits.length === 0
+          ? "Searching…"
+          : `${hits.length} found, still searching…`
+        : view.truncated
+          ? `${hits.length} results, keep typing`
+          : `${hits.length} ${hits.length === 1 ? "result" : "results"}`;
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-start justify-center bg-black/25 px-6 pt-[12vh] dark:bg-black/55"
@@ -157,7 +187,9 @@ export function SearchPalette({
                 className="px-3.5"
               >
                 <img src={fileIconUrl(hit)} alt="" className="size-4 shrink-0" />
-                <span className="min-w-0 flex-1 truncate">{hit.name}</span>
+                <span className="min-w-0 flex-1 truncate">
+                  <HitName name={hit.name} query={view.query} />
+                </span>
                 <span className="max-w-[50%] shrink-0 truncate font-mono text-[11px] text-muted-foreground">
                   {displayPath(parentPath(hit.path), home)}
                 </span>
@@ -167,20 +199,21 @@ export function SearchPalette({
         </Command>
 
         <div className="flex items-center gap-3 border-t border-border px-3.5 py-2 text-[11px] text-muted-foreground">
-          <span className="flex items-center gap-1">
+          <span className="min-w-0 flex-1 truncate tabular-nums">{status}</span>
+          <span className="flex shrink-0 items-center gap-1">
             <Keycap>↑</Keycap>
             <Keycap>↓</Keycap>
             <span>move</span>
           </span>
-          <span className="flex items-center gap-1.5">
+          <span className="flex shrink-0 items-center gap-1.5">
             <Keycap>↵</Keycap>
             <span>go to</span>
           </span>
-          <span className="flex items-center gap-1.5">
+          <span className="flex shrink-0 items-center gap-1.5">
             <Keycap>⌘↵</Keycap>
             <span>open</span>
           </span>
-          <span className="ml-auto flex items-center gap-1.5">
+          <span className="flex shrink-0 items-center gap-1.5">
             <Keycap>esc</Keycap>
             <span>close</span>
           </span>
