@@ -14,6 +14,7 @@ import { nextSortOrder } from "../../shared/sorting";
 import type { SortKey } from "../../shared/sorting";
 import { defaultColumns, toggleColumn } from "../../shared/columns";
 import type { ColumnKey, Columns } from "../../shared/columns";
+import type { SearchHit } from "../../shared/search";
 import type { BrowserState, Selection } from "./fileBrowser";
 import {
   fileBrowserReducer,
@@ -42,6 +43,7 @@ import type { FavoriteCommandId } from "./lib/favoriteCommands";
 import { typeAheadAppend, typeAheadBackspace } from "./lib/typeAhead";
 import type { TypeAheadState } from "./lib/typeAhead";
 import { PermissionDialog } from "./permissionDialog";
+import { SearchPalette } from "./searchPalette";
 import { Sidebar } from "./sidebar";
 
 const initialState: BrowserState = { phase: "loading", path: "" };
@@ -156,6 +158,7 @@ function App(): React.JSX.Element {
   const [cutPaths, setCutPaths] = useState<string[]>([]);
   const [quickLookOpen, setQuickLookOpen] = useState(false);
   const [goToPathOpen, setGoToPathOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [history, setHistory] = useState<NavigationHistory>(emptyHistory);
   // Set when a load is a history traversal, so it doesn't push a new entry.
   const traversingRef = useRef(false);
@@ -326,6 +329,38 @@ function App(): React.JSX.Element {
   );
 
   const closeGoToPath = useCallback((): void => setGoToPathOpen(false), []);
+
+  const closeSearch = useCallback((): void => setSearchOpen(false), []);
+
+  const chooseSearchHit = useCallback(
+    (hit: SearchHit, openWithApp: boolean): void => {
+      setSearchOpen(false);
+      clearTypeAhead();
+
+      // ⌘Enter launches a file, and an app bundle is a file for this purpose.
+      if (openWithApp && !opensAsFolder(hit)) {
+        void window.api.files.openPath(hit.path).then((result) => {
+          if (!result.ok) {
+            setNotice(result.message);
+          }
+        });
+
+        return;
+      }
+
+      if (state.phase === "browsing") {
+        setRetained({ listing: state.listing, selection: state.selection });
+      }
+
+      // Enter takes a folder into it and shows a file where it lives.
+      if (opensAsFolder(hit)) {
+        void load(hit.path, null);
+      } else {
+        void load(parentPath(hit.path), hit.path);
+      }
+    },
+    [state, load, clearTypeAhead],
+  );
 
   const goToTarget = useCallback(
     (target: PathTarget): void => {
@@ -605,9 +640,9 @@ function App(): React.JSX.Element {
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent): void {
-      // The dialog owns the keyboard while it is up, even if a click moved
+      // A dialog owns the keyboard while it is up, even if a click moved
       // focus off its input.
-      if (goToPathOpen) {
+      if (goToPathOpen || searchOpen) {
         return;
       }
 
@@ -780,6 +815,7 @@ function App(): React.JSX.Element {
     cancelRename,
     showPermissionDialog,
     goToPathOpen,
+    searchOpen,
     goUp,
     clearTypeAhead,
     quickLookOpen,
@@ -1008,9 +1044,10 @@ function App(): React.JSX.Element {
     [state, runFileCommand],
   );
 
-  // The path input needs the native Edit shortcuts while the dialog is open, so
-  // the file selection lets go of them for as long as it is up.
-  const fileShortcutsActive = state.phase === "browsing" && !showPermissionDialog && !goToPathOpen;
+  // The path input needs the native Edit shortcuts while a dialog is open, so
+  // the file selection lets go of them for as long as one is up.
+  const fileShortcutsActive =
+    state.phase === "browsing" && !showPermissionDialog && !goToPathOpen && !searchOpen;
 
   useEffect(() => {
     void window.api.files.setFileShortcutScope(fileShortcutsActive).catch(() => undefined);
@@ -1022,7 +1059,23 @@ function App(): React.JSX.Element {
 
   useEffect(() => {
     function onShortcut(event: KeyboardEvent): void {
-      if (goToPathOpen || isTextInput(event.target)) {
+      if (goToPathOpen || searchOpen || isTextInput(event.target)) {
+        return;
+      }
+
+      if (
+        event.metaKey &&
+        !event.ctrlKey &&
+        !event.altKey &&
+        !event.shiftKey &&
+        event.key.toLowerCase() === "f"
+      ) {
+        if (!showPermissionDialog && state.phase === "browsing") {
+          event.preventDefault();
+          clearTypeAhead();
+          setSearchOpen(true);
+        }
+
         return;
       }
 
@@ -1087,6 +1140,7 @@ function App(): React.JSX.Element {
     goForward,
     showPermissionDialog,
     goToPathOpen,
+    searchOpen,
     clearTypeAhead,
   ]);
 
@@ -1192,6 +1246,7 @@ function App(): React.JSX.Element {
             <StatusHint keycap="Space" label="Preview" />
           ) : null}
           {showStatusDetails ? <StatusHint keycap="Type" label="to jump" /> : null}
+          {showStatusDetails ? <StatusHint keycap="⌘F" label="Search" /> : null}
           {state.phase === "loading" ? <span className="shrink-0">Loading…</span> : null}
         </footer>
       </div>
@@ -1215,6 +1270,15 @@ function App(): React.JSX.Element {
           onOpenSettings={() => void window.api.files.openPermissionSettings()}
           onRetry={() => void load(permissionError.path, null)}
           onDismiss={() => setPermissionDismissed(true)}
+        />
+      ) : null}
+
+      {searchOpen ? (
+        <SearchPalette
+          root={barPath === "" ? (home ?? "/") : barPath}
+          home={home}
+          onClose={closeSearch}
+          onChoose={chooseSearchHit}
         />
       ) : null}
 
