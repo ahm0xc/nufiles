@@ -33,6 +33,7 @@ import {
   pasteInto,
   renameEntry,
   setClipboard,
+  trashEntries,
 } from "./files";
 import {
   addFavorites,
@@ -285,7 +286,7 @@ app.whenReady().then(() => {
   ipcMain.handle(filesChannel.paste, (_event, directory: string) => pasteInto(directory));
   ipcMain.handle(filesChannel.duplicate, (_event, paths: string[]) => duplicateEntries(paths));
   ipcMain.handle(filesChannel.trash, (_event, paths: string[]) =>
-    Promise.all(paths.map((path) => shell.trashItem(path))),
+    trashEntries(paths, homeDirectory()),
   );
   ipcMain.handle(filesChannel.createFolder, (_event, directory: string) => createFolder(directory));
   ipcMain.handle(filesChannel.copyText, (_event, text: string) => clipboard.writeText(text));

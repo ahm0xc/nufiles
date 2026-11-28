@@ -117,6 +117,11 @@ export type ResolvePathResult = { ok: true; target: PathTarget } | { ok: false; 
 
 export type ClipboardMode = "copy" | "cut";
 
+export type UndoResult =
+  | { undone: true; directories: string[]; select: string | null }
+  | { undone: false; reason: "empty" }
+  | { undone: false; reason: "failed"; message: string };
+
 export type FileShortcut = "copy" | "cut" | "paste";
 
 /** Arrow-key moves sent from the Quick Look window back to the file list. */
