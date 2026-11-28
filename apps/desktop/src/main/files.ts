@@ -1,57 +1,14 @@
 import { promises as fs } from "node:fs";
-import type { Dirent, Stats } from "node:fs";
+import type { Dirent } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import type { ClipboardMode, DirectoryListing, FileEntry, ListResult } from "../shared/files";
 import { sortEntries } from "../shared/sorting";
+import { entryFromDirent } from "./entries";
 import { readSortOrder } from "./sorting";
 
 export function homeDirectory(): string {
   return homedir();
-}
-
-async function entryFromDirent(parent: string, dirent: Dirent): Promise<FileEntry | null> {
-  const path = join(parent, dirent.name);
-  let stats: Stats;
-
-  try {
-    stats = await fs.stat(path);
-  } catch {
-    try {
-      stats = await fs.lstat(path);
-    } catch {
-      return null;
-    }
-
-    return {
-      name: dirent.name,
-      path,
-      kind: "file",
-      sizeBytes: 0,
-      modifiedAtMs: stats.mtimeMs,
-      createdAtMs: stats.birthtimeMs,
-    };
-  }
-
-  if (stats.isDirectory()) {
-    return {
-      name: dirent.name,
-      path,
-      kind: "directory",
-      sizeBytes: null,
-      modifiedAtMs: stats.mtimeMs,
-      createdAtMs: stats.birthtimeMs,
-    };
-  }
-
-  return {
-    name: dirent.name,
-    path,
-    kind: "file",
-    sizeBytes: stats.size,
-    modifiedAtMs: stats.mtimeMs,
-    createdAtMs: stats.birthtimeMs,
-  };
 }
 
 // Stat a bounded number of entries at a time: a watch refresh re-reads the whole
