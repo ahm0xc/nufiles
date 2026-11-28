@@ -1027,9 +1027,44 @@ function App(): React.JSX.Element {
     [state, load],
   );
 
+  const undoFileCommand = useCallback(async (): Promise<void> => {
+    if (state.phase !== "browsing") {
+      return;
+    }
+
+    const directory = state.listing.path;
+    setNotice(null);
+
+    try {
+      const result = await window.api.files.undo();
+
+      if (!result.undone) {
+        if (result.reason === "failed") {
+          setNotice(result.message);
+        }
+
+        return;
+      }
+
+      if (result.directories.includes(directory)) {
+        const select =
+          result.select !== null && parentPath(result.select) === directory ? result.select : null;
+
+        await load(directory, select);
+      }
+    } catch (error) {
+      setNotice(messageOf(error));
+    }
+  }, [state, load]);
+
   const performFileShortcut = useCallback(
     (command: FileShortcut | "trash"): void => {
       if (state.phase !== "browsing") {
+        return;
+      }
+
+      if (command === "undo") {
+        void undoFileCommand();
         return;
       }
 
@@ -1046,7 +1081,7 @@ function App(): React.JSX.Element {
         void runFileCommand(command, { kind: "selection", entries });
       }
     },
-    [state, runFileCommand],
+    [state, runFileCommand, undoFileCommand],
   );
 
   // The path input needs the native Edit shortcuts while a dialog is open, so

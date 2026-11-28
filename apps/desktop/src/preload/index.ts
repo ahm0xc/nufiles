@@ -84,6 +84,7 @@ const files: FilesApi = {
   paste: (directory) => ipcRenderer.invoke(filesChannel.paste, directory),
   duplicate: (paths) => ipcRenderer.invoke(filesChannel.duplicate, paths),
   trash: (paths) => ipcRenderer.invoke(filesChannel.trash, paths),
+  undo: () => ipcRenderer.invoke(filesChannel.undo),
   createFolder: (directory) => ipcRenderer.invoke(filesChannel.createFolder, directory),
   copyText: (text) => ipcRenderer.invoke(filesChannel.copyText, text),
   // `send` rather than `invoke`: the native drag has to start while the

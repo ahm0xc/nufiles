@@ -62,6 +62,7 @@ import { setSortOrder } from "./sorting";
 import { createSearchSession } from "./search";
 import type { SearchSession } from "./search";
 import { readListing, unwatchDirectory, watchDirectory } from "./watcher";
+import { undoLast } from "./undo";
 import icon from "../../resources/icon.png?asset";
 
 const execFileAsync = promisify(execFile);
@@ -288,6 +289,7 @@ app.whenReady().then(() => {
   ipcMain.handle(filesChannel.trash, (_event, paths: string[]) =>
     trashEntries(paths, homeDirectory()),
   );
+  ipcMain.handle(filesChannel.undo, () => undoLast());
   ipcMain.handle(filesChannel.createFolder, (_event, directory: string) => createFolder(directory));
   ipcMain.handle(filesChannel.copyText, (_event, text: string) => clipboard.writeText(text));
   ipcMain.on(filesChannel.startDrag, (event, payload: DragPayload) => {

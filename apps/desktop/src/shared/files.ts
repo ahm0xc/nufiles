@@ -122,7 +122,7 @@ export type UndoResult =
   | { undone: false; reason: "empty" }
   | { undone: false; reason: "failed"; message: string };
 
-export type FileShortcut = "copy" | "cut" | "paste";
+export type FileShortcut = "copy" | "cut" | "paste" | "undo";
 
 /** Arrow-key moves sent from the Quick Look window back to the file list. */
 export type QuickLookDirection = "up" | "down";
@@ -247,6 +247,8 @@ export interface FilesApi {
   paste(directory: string): Promise<string[]>;
   duplicate(paths: string[]): Promise<string[]>;
   trash(paths: string[]): Promise<void>;
+  /** Reverses the most recent file action, such as a rename, paste or Move to Trash. */
+  undo(): Promise<UndoResult>;
   createFolder(directory: string): Promise<string>;
   copyText(text: string): Promise<void>;
   /**
@@ -320,6 +322,7 @@ export const filesChannel = {
   paste: "files:paste",
   duplicate: "files:duplicate",
   trash: "files:trash",
+  undo: "files:undo",
   createFolder: "files:createFolder",
   copyText: "files:copyText",
   startDrag: "files:startDrag",

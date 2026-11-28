@@ -16,10 +16,11 @@ const shortcutByKey: Record<string, FileShortcut> = {
   c: "copy",
   v: "paste",
   x: "cut",
+  z: "undo",
 };
 
 /**
- * On macOS the Edit menu owns ⌘C/⌘X/⌘V: the accelerator is resolved in the
+ * On macOS the Edit menu owns ⌘C/⌘X/⌘V/⌘Z: the accelerator is resolved in the
  * browser process and the keystroke never reaches the renderer. While the
  * renderer has a file selection to act on it claims those keys, and they are
  * turned into `files:fileShortcut` messages before the menu sees them.

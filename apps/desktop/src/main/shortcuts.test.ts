@@ -32,16 +32,18 @@ function fakeWebContents(): {
 }
 
 describe("fileShortcutFor", () => {
-  test("maps ⌘C/⌘X/⌘V on macOS", () => {
+  test("maps ⌘C/⌘X/⌘V/⌘Z on macOS", () => {
     expect(fileShortcutFor(input(), "darwin")).toBe("copy");
     expect(fileShortcutFor(input({ key: "x" }), "darwin")).toBe("cut");
     expect(fileShortcutFor(input({ key: "v" }), "darwin")).toBe("paste");
+    expect(fileShortcutFor(input({ key: "z" }), "darwin")).toBe("undo");
   });
 
   test("ignores the shortcut with extra modifiers", () => {
     expect(fileShortcutFor(input({ shift: true }), "darwin")).toBeNull();
     expect(fileShortcutFor(input({ alt: true }), "darwin")).toBeNull();
     expect(fileShortcutFor(input({ control: true }), "darwin")).toBeNull();
+    expect(fileShortcutFor(input({ key: "z", shift: true }), "darwin")).toBeNull();
   });
 
   test("ignores keys without the command modifier, key up and auto repeat", () => {
