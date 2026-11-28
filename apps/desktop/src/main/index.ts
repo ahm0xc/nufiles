@@ -6,12 +6,10 @@ import {
   ipcMain,
   nativeImage,
   nativeTheme,
-  net,
   protocol,
 } from "electron";
 import { execFile } from "node:child_process";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { electronApp, optimizer, is } from "@electron-toolkit/utils";
 import { filesChannel, permissionsSettingsUrl } from "../shared/files";
@@ -44,8 +42,10 @@ import {
 } from "./favorites";
 import { showContextMenu } from "./contextMenu";
 import { readColumns, setColumns } from "./columns";
+import { readLocations, watchLocations } from "./locations";
 import { createThumbnailer } from "./thumbnails";
 import { previewScheme, readTextPreview } from "./preview";
+import { previewFileResponse } from "./previewProtocol";
 import {
   currentQuickLookEntry,
   focusQuickLook,
@@ -168,21 +168,9 @@ app.whenReady().then(() => {
     app.dock?.setIcon(icon);
   }
 
-  protocol.handle(previewScheme, async (request) => {
-    const path = new URL(request.url).searchParams.get("path");
-
-    if (path === null || path === "") {
-      return new Response("Not found", { status: 404 });
-    }
-
-    try {
-      // `net.fetch` streams the file and honours range requests, so video and
-      // audio scrub normally.
-      return await net.fetch(pathToFileURL(path).toString());
-    } catch {
-      return new Response("Not found", { status: 404 });
-    }
-  });
+  // Range requests are answered by hand: `net.fetch` on a `file:` URL returns
+  // the whole file as a 200, which leaves video and audio unable to seek.
+  protocol.handle(previewScheme, (request) => previewFileResponse(request));
 
   // Set app user model id for windows
   electronApp.setAppUserModelId("me.ahm0xc.nufiles");
@@ -236,6 +224,7 @@ app.whenReady().then(() => {
   );
   ipcMain.handle(filesChannel.removeFavorite, (_event, path: string) => removeFavorite(path));
   ipcMain.handle(filesChannel.restoreDefaults, () => restoreDefaults());
+  ipcMain.handle(filesChannel.locations, () => readLocations());
   ipcMain.handle(filesChannel.openPath, async (_event, path: string): Promise<OpenResult> => {
     const message = await shell.openPath(path);
 
@@ -293,6 +282,15 @@ app.whenReady().then(() => {
   ipcMain.handle(filesChannel.contextMenu, (event, request: ContextMenuRequest) =>
     showContextMenu(BrowserWindow.fromWebContents(event.sender), request),
   );
+
+  // Every window shows the same mounts, so one watcher tells them all.
+  const stopWatchingLocations = watchLocations(() => {
+    for (const window of BrowserWindow.getAllWindows()) {
+      window.webContents.send(filesChannel.locationsChanged);
+    }
+  });
+
+  app.on("will-quit", () => stopWatchingLocations());
 
   createWindow();
 

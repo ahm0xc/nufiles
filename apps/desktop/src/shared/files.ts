@@ -1,5 +1,6 @@
 import type { Columns } from "./columns";
 import type { AddFavoritesResult, Favorite } from "./favorites";
+import type { LocationEntry } from "./locations";
 import type { SortOrder } from "./sorting";
 import type { TextPreview } from "./preview";
 import type { ThumbnailRequest, ThumbnailResult } from "./thumbnails";
@@ -198,6 +199,10 @@ export interface FilesApi {
   removeFavorite(path: string): Promise<Favorite[]>;
   /** Puts back any system folder that was removed, keeping the rest as it is. */
   restoreDefaults(): Promise<Favorite[]>;
+  /** iCloud Drive plus the mounted external volumes, in the order the sidebar shows them. */
+  locations(): Promise<LocationEntry[]>;
+  /** Subscribe to mounts or unmounts. Returns an unsubscribe function. */
+  onLocationsChanged(listener: () => void): () => void;
   /**
    * Absolute path of a dropped `File`, or null when it is not backed by a path
    * on disk (`webUtils.getPathForFile`).
@@ -263,6 +268,8 @@ export const filesChannel = {
   moveFavorite: "files:moveFavorite",
   removeFavorite: "files:removeFavorite",
   restoreDefaults: "files:restoreDefaults",
+  locations: "files:locations",
+  locationsChanged: "files:locationsChanged",
   reveal: "files:reveal",
   openTerminal: "files:openTerminal",
   copyPaths: "files:copyPaths",

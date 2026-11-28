@@ -2,6 +2,7 @@ import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { isAppBundle } from "../../shared/files";
 import type { DirectoryListing, FileEntry, FileShortcut, ListResult } from "../../shared/files";
 import type { Favorite } from "../../shared/favorites";
+import type { LocationEntry } from "../../shared/locations";
 import { nextSortOrder } from "../../shared/sorting";
 import type { SortKey } from "../../shared/sorting";
 import { defaultColumns, toggleColumn } from "../../shared/columns";
@@ -108,6 +109,7 @@ function App(): React.JSX.Element {
   const [permissionDismissed, setPermissionDismissed] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [favorites, setFavorites] = useState<Favorite[]>([]);
+  const [locations, setLocations] = useState<LocationEntry[]>([]);
   const [columns, setColumns] = useState<Columns>(defaultColumns);
   const [cutPaths, setCutPaths] = useState<string[]>([]);
   const [quickLookOpen, setQuickLookOpen] = useState(false);
@@ -265,8 +267,8 @@ function App(): React.JSX.Element {
 
   const goForward = useCallback((): void => travel(1), [travel]);
 
-  const openFavorite = useCallback(
-    (favorite: Favorite): void => {
+  const openSidebarPath = useCallback(
+    (path: string): void => {
       if (state.phase === "renaming") {
         return;
       }
@@ -275,7 +277,7 @@ function App(): React.JSX.Element {
         setRetained({ listing: state.listing, selection: state.selection });
       }
 
-      void load(favorite.path, null);
+      void load(path, null);
     },
     [state, load],
   );
@@ -309,7 +311,7 @@ function App(): React.JSX.Element {
   const runFavoriteCommand = useCallback(
     async (id: FavoriteCommandId, favorite: Favorite): Promise<void> => {
       if (id === "open") {
-        openFavorite(favorite);
+        openSidebarPath(favorite.path);
         return;
       }
 
@@ -337,7 +339,7 @@ function App(): React.JSX.Element {
         setNotice(messageOf(error));
       }
     },
-    [openFavorite],
+    [openSidebarPath],
   );
 
   const restoreDefaults = useCallback(async (): Promise<void> => {
@@ -361,6 +363,17 @@ function App(): React.JSX.Element {
         .then((entries) => {
           if (active) {
             setFavorites(entries);
+          }
+
+          return entries;
+        })
+        .catch(() => undefined);
+
+      void window.api.files
+        .locations()
+        .then((entries) => {
+          if (active) {
+            setLocations(entries);
           }
 
           return entries;
@@ -412,6 +425,28 @@ function App(): React.JSX.Element {
     return window.api.files.onChanged((result) => {
       dispatch({ type: "changed", result });
     });
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+
+    const unsubscribe = window.api.files.onLocationsChanged(() => {
+      void window.api.files
+        .locations()
+        .then((entries) => {
+          if (active) {
+            setLocations(entries);
+          }
+
+          return entries;
+        })
+        .catch(() => undefined);
+    });
+
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, []);
 
   useEffect(() => {
@@ -974,8 +1009,9 @@ function App(): React.JSX.Element {
     <div className="flex h-full bg-background text-foreground">
       <Sidebar
         favorites={favorites}
+        locations={locations}
         disabled={state.phase === "renaming"}
-        onOpen={openFavorite}
+        onOpen={openSidebarPath}
         onMove={moveFavorite}
         onAddFolders={addFavorites}
         onCommand={runFavoriteCommand}

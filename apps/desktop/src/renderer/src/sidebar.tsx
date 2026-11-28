@@ -1,8 +1,9 @@
-/* oxlint-disable jsx-a11y/no-noninteractive-element-interactions -- the whole sidebar is a drop target for folders */
+/* oxlint-disable jsx-a11y/no-noninteractive-element-interactions -- the Favorites group is a drop target for folders */
 import { Fragment, useRef, useState } from "react";
-import { AppWindow, Download, Film, Folder, House, Monitor } from "lucide-react";
+import { AppWindow, Cloud, Download, Film, Folder, HardDrive, House, Monitor } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import type { Favorite, FavoriteKind } from "../../shared/favorites";
+import type { LocationEntry, LocationKind } from "../../shared/locations";
 import { openCommandMenu } from "./lib/commandMenu";
 import { dropIndexAt } from "./lib/dropIndex";
 import { takeDraggedPaths } from "./lib/dragSource";
@@ -19,8 +20,16 @@ const icons: Record<FavoriteKind, LucideIcon> = {
   folder: Folder,
 };
 
+const locationIcons: Record<LocationKind, LucideIcon> = {
+  icloud: Cloud,
+  volume: HardDrive,
+};
+
 /** Marks a drag that started on a sidebar row, so a drop can reorder it. */
 const favoriteDragType = "application/x-nufiles-favorite";
+
+const rowClass =
+  "flex h-8 shrink-0 items-center gap-2.5 rounded-md px-2.5 text-left text-[13px] text-sidebar-foreground/75 outline-none hover:bg-sidebar-accent/60 hover:text-sidebar-foreground";
 
 function DropSlot({ active }: { active: boolean }): React.JSX.Element {
   return (
@@ -31,10 +40,51 @@ function DropSlot({ active }: { active: boolean }): React.JSX.Element {
   );
 }
 
+function GroupHeader({ label }: { label: string }): React.JSX.Element {
+  return (
+    <div className="shrink-0 px-2.5 pt-3 pb-1 text-[11px] font-medium tracking-wide text-sidebar-foreground/50">
+      {label}
+    </div>
+  );
+}
+
+/** The same row shape for a favorite and for a location. */
+function SidebarRow({
+  icon: Icon,
+  label,
+  onClick,
+  ...button
+}: Omit<
+  React.ComponentProps<"button">,
+  "children" | "className" | "onClick" | "tabIndex" | "type"
+> & {
+  icon: LucideIcon;
+  label: string;
+  onClick: (event: React.MouseEvent<HTMLButtonElement>) => void;
+}): React.JSX.Element {
+  return (
+    <button
+      type="button"
+      tabIndex={-1}
+      {...button}
+      onClick={(event) => {
+        onClick(event);
+        // Keep the document focused so file shortcuts keep working.
+        event.currentTarget.blur();
+      }}
+      className={rowClass}
+    >
+      <Icon className="size-4 shrink-0" strokeWidth={1.75} />
+      <span className="truncate">{label}</span>
+    </button>
+  );
+}
+
 interface SidebarProps {
   favorites: Favorite[];
+  locations: LocationEntry[];
   disabled: boolean;
-  onOpen: (favorite: Favorite) => void;
+  onOpen: (path: string) => void;
   onMove: (path: string, toIndex: number) => void;
   onAddFolders: (paths: string[], index: number) => void;
   onCommand: (id: FavoriteCommandId, favorite: Favorite) => void;
@@ -43,6 +93,7 @@ interface SidebarProps {
 
 export function Sidebar({
   favorites,
+  locations,
   disabled,
   onOpen,
   onMove,
@@ -52,15 +103,15 @@ export function Sidebar({
 }: SidebarProps): React.JSX.Element {
   const [dragging, setDragging] = useState<string | null>(null);
   const [dropIndex, setDropIndex] = useState<number | null>(null);
-  const navRef = useRef<HTMLElement>(null);
+  const favoritesRef = useRef<HTMLDivElement>(null);
 
   /**
    * Insertion slot under the pointer. Measuring the rows instead of the hovered
-   * element keeps the gaps, the padding and the empty area below the list from
-   * reading as "append at the end".
+   * element keeps the gaps, the padding and the trailing drop area from reading
+   * as "append at the end".
    */
   const indexAt = (clientY: number): number => {
-    const rows = navRef.current?.querySelectorAll<HTMLElement>("[data-favorite-row]");
+    const rows = favoritesRef.current?.querySelectorAll<HTMLElement>("[data-favorite-row]");
 
     return rows === undefined
       ? 0
@@ -113,25 +164,26 @@ export function Sidebar({
     <aside className="flex w-56 shrink-0 flex-col border-r border-sidebar-border bg-sidebar">
       <div className="h-10 shrink-0 [app-region:drag]" />
       <nav
-        ref={navRef}
-        onDragOver={over}
-        onDragLeave={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-            setDropIndex(null);
-          }
-        }}
-        onDrop={finish}
-        className={`flex flex-1 flex-col px-2 pb-2 ${disabled ? "pointer-events-none opacity-60" : ""}`}
+        className={`flex flex-1 flex-col overflow-y-auto px-2 pb-2 ${disabled ? "pointer-events-none opacity-60" : ""}`}
       >
-        {favorites.map((favorite, index) => {
-          const Icon = icons[favorite.kind];
-
-          return (
+        <GroupHeader label="Favorites" />
+        <div
+          ref={favoritesRef}
+          onDragOver={over}
+          onDragLeave={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+              setDropIndex(null);
+            }
+          }}
+          onDrop={finish}
+          className="flex flex-col"
+        >
+          {favorites.map((favorite, index) => (
             <Fragment key={favorite.path}>
               <DropSlot active={dropIndex === index} />
-              <button
-                type="button"
-                tabIndex={-1}
+              <SidebarRow
+                icon={icons[favorite.kind]}
+                label={favorite.label}
                 data-favorite-row=""
                 draggable={!disabled}
                 onContextMenu={(event) =>
@@ -146,20 +198,25 @@ export function Sidebar({
                   setDragging(null);
                   setDropIndex(null);
                 }}
-                onClick={(event) => {
-                  onOpen(favorite);
-                  // Keep the document focused so file shortcuts keep working.
-                  event.currentTarget.blur();
-                }}
-                className="flex h-8 shrink-0 items-center gap-2.5 rounded-md px-2.5 text-left text-[13px] text-sidebar-foreground/75 outline-none hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
-              >
-                <Icon className="size-4 shrink-0" strokeWidth={1.75} />
-                <span className="truncate">{favorite.label}</span>
-              </button>
+                onClick={() => onOpen(favorite.path)}
+              />
             </Fragment>
-          );
-        })}
-        <DropSlot active={dropIndex === favorites.length} />
+          ))}
+          <DropSlot active={dropIndex === favorites.length} />
+          {/* Room under the rows so a drop that misses the folder still adds it. */}
+          <div aria-hidden="true" className="h-4 shrink-0" />
+        </div>
+
+        <GroupHeader label="Locations" />
+        {locations.map((location) => (
+          <SidebarRow
+            key={location.path}
+            icon={locationIcons[location.kind]}
+            label={location.label}
+            onClick={() => onOpen(location.path)}
+          />
+        ))}
+
         <div
           className="flex-1"
           onContextMenu={(event) =>
