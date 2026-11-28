@@ -2,6 +2,7 @@ import type { Columns } from "./columns";
 import type { AddFavoritesResult, Favorite } from "./favorites";
 import type { LocationEntry } from "./locations";
 import type { SortOrder } from "./sorting";
+import type { SearchBatch } from "./search";
 import type { TextPreview } from "./preview";
 import type { ThumbnailRequest, ThumbnailResult } from "./thumbnails";
 
@@ -265,6 +266,15 @@ export interface FilesApi {
    * chosen command id, or null when the menu is dismissed without a choice.
    */
   showContextMenu(request: ContextMenuRequest): Promise<string | null>;
+  /**
+   * Walks `root` for names that match `query`. A search already running for
+   * this window is stopped first; results arrive through `onSearchResults`.
+   */
+  search(root: string, query: string): void;
+  /** Stops the search running for this window, if there is one. */
+  cancelSearch(): void;
+  /** Subscribe to batches from the search running in this window. */
+  onSearchResults(listener: (batch: SearchBatch) => void): () => void;
 }
 
 export const permissionsSettingsUrl =
@@ -313,4 +323,7 @@ export const filesChannel = {
   fileShortcutScope: "files:fileShortcutScope",
   fileShortcut: "files:fileShortcut",
   contextMenu: "files:contextMenu",
+  search: "files:search",
+  cancelSearch: "files:cancelSearch",
+  searchResults: "files:searchResults",
 } as const;

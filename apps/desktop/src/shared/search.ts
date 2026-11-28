@@ -31,6 +31,18 @@ export const searchDefaults = {
 } as const;
 
 /**
+ * One batch for one window. `query` names the walk it belongs to, so a batch
+ * from a superseded walk is dropped instead of shown.
+ */
+export interface SearchBatch {
+  root: string;
+  query: string;
+  hits: SearchHit[];
+  done: boolean;
+  truncated: boolean;
+}
+
+/**
  * Whether `name` contains `query`, ignoring case. An empty query matches
  * nothing, so opening search never walks the whole tree.
  */

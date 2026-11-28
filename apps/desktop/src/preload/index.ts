@@ -8,6 +8,7 @@ import type {
   ListResult,
   QuickLookDirection,
 } from "../shared/files";
+import type { SearchBatch } from "../shared/search";
 
 const files: FilesApi = {
   home: () => ipcRenderer.invoke(filesChannel.home),
@@ -109,6 +110,18 @@ const files: FilesApi = {
 
     return () => {
       ipcRenderer.removeListener(filesChannel.fileShortcut, handler);
+    };
+  },
+  search: (root, query) => ipcRenderer.send(filesChannel.search, root, query),
+  cancelSearch: () => ipcRenderer.send(filesChannel.cancelSearch),
+  onSearchResults: (listener) => {
+    const handler = (_event: Electron.IpcRendererEvent, batch: SearchBatch): void =>
+      listener(batch);
+
+    ipcRenderer.on(filesChannel.searchResults, handler);
+
+    return () => {
+      ipcRenderer.removeListener(filesChannel.searchResults, handler);
     };
   },
 };

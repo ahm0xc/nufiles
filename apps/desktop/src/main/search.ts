@@ -3,7 +3,7 @@ import type { Dir } from "node:fs";
 import { join, relative } from "node:path";
 import { isAppBundleName } from "../shared/files";
 import { matchesName } from "../shared/search";
-import type { SearchHit, SearchRequest, SearchSummary } from "../shared/search";
+import type { SearchBatch, SearchHit, SearchRequest, SearchSummary } from "../shared/search";
 import { entryFromDirent } from "./entries";
 
 /** A batch goes out on whichever comes first, so a slow folder still shows progress. */
@@ -110,4 +110,78 @@ export async function* searchTree(
   }
 
   return summary();
+}
+
+export type Walker = (
+  request: SearchRequest,
+  signal: AbortSignal,
+) => AsyncGenerator<SearchHit[], SearchSummary>;
+
+export interface SearchSession {
+  start(request: SearchRequest): void;
+  cancel(): void;
+}
+
+/**
+ * Runs one walk at a time and hands its batches to `emit`. Starting a new walk
+ * stops the old one, so a window never shows results from a query it left.
+ */
+export function createSearchSession(
+  emit: (batch: SearchBatch) => void,
+  walk: Walker = searchTree,
+): SearchSession {
+  let current: AbortController | null = null;
+
+  async function run(request: SearchRequest, controller: AbortController): Promise<void> {
+    const finish = (truncated: boolean): void => {
+      emit({ root: request.root, query: request.query, hits: [], done: true, truncated });
+    };
+
+    try {
+      const iterator = walk(request, controller.signal);
+
+      for (;;) {
+        const next = await iterator.next();
+
+        if (controller.signal.aborted) {
+          return;
+        }
+
+        if (next.done) {
+          finish(next.value.truncated);
+          return;
+        }
+
+        emit({
+          root: request.root,
+          query: request.query,
+          hits: next.value,
+          done: false,
+          truncated: false,
+        });
+      }
+    } catch {
+      // A walk that throws has to end the search too, or the palette waits forever.
+      if (!controller.signal.aborted) {
+        finish(false);
+      }
+    } finally {
+      if (current === controller) {
+        current = null;
+      }
+    }
+  }
+
+  return {
+    start(request) {
+      current?.abort();
+      const controller = new AbortController();
+      current = controller;
+      void run(request, controller);
+    },
+    cancel() {
+      current?.abort();
+      current = null;
+    },
+  };
 }

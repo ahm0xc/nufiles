@@ -24,6 +24,7 @@ import type {
 } from "../shared/files";
 import type { Columns } from "../shared/columns";
 import type { SortOrder } from "../shared/sorting";
+import { searchDefaults } from "../shared/search";
 import type { ThumbnailRequest } from "../shared/thumbnails";
 import {
   createFolder,
@@ -57,6 +58,8 @@ import {
 } from "./quickLookWindow";
 import { interceptFileShortcut, setFileShortcutScope } from "./shortcuts";
 import { setSortOrder } from "./sorting";
+import { createSearchSession } from "./search";
+import type { SearchSession } from "./search";
 import { readListing, unwatchDirectory, watchDirectory } from "./watcher";
 import icon from "../../resources/icon.png?asset";
 
@@ -102,6 +105,27 @@ function dragImageOf(dataUrl: string | null): Electron.NativeImage {
   return dragIcon;
 }
 
+const searches = new WeakMap<Electron.WebContents, SearchSession>();
+
+/** The one search session a window owns, made the first time it searches. */
+function searchSession(contents: Electron.WebContents): SearchSession {
+  const existing = searches.get(contents);
+
+  if (existing !== undefined) {
+    return existing;
+  }
+
+  const session = createSearchSession((batch) => {
+    if (!contents.isDestroyed()) {
+      contents.send(filesChannel.searchResults, batch);
+    }
+  });
+
+  searches.set(contents, session);
+
+  return session;
+}
+
 function createWindow(): void {
   // Create the browser window.
   const mainWindow = new BrowserWindow({
@@ -132,6 +156,11 @@ function createWindow(): void {
   mainWindow.on("closed", () => nativeTheme.off("updated", syncBackground));
   // The preview is its own window, so it has to go when the list it follows goes.
   mainWindow.on("closed", () => hideQuickLook());
+
+  const contents = mainWindow.webContents;
+
+  // A walk outlives the window that started it unless it is stopped here.
+  mainWindow.on("closed", () => searches.get(contents)?.cancel());
 
   mainWindow.on("ready-to-show", () => {
     mainWindow.show();
@@ -289,6 +318,18 @@ app.whenReady().then(() => {
   ipcMain.handle(filesChannel.contextMenu, (event, request: ContextMenuRequest) =>
     showContextMenu(BrowserWindow.fromWebContents(event.sender), request),
   );
+  ipcMain.on(filesChannel.search, (event, root: unknown, query: unknown) => {
+    // The renderer picks neither the limits nor the budget, so a request can
+    // only name what to search.
+    if (typeof root !== "string" || typeof query !== "string" || root.length === 0) {
+      return;
+    }
+
+    searchSession(event.sender).start({ root, query, ...searchDefaults });
+  });
+  ipcMain.on(filesChannel.cancelSearch, (event) => {
+    searches.get(event.sender)?.cancel();
+  });
 
   // Every window shows the same mounts, so one watcher tells them all.
   const stopWatchingLocations = watchLocations(() => {
