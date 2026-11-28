@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { FolderX } from "lucide-react";
 import { isAppBundle } from "../../shared/files";
 import type { DirectoryListing, FileEntry, FileShortcut, ListResult } from "../../shared/files";
 import type { Favorite } from "../../shared/favorites";
@@ -91,6 +92,63 @@ function typeAheadCharacter(event: KeyboardEvent): string | null {
   }
 
   return event.key;
+}
+
+/** A shortcut key, set like the keys on the Mac keyboard. */
+function Keycap({ children }: { children: string }): React.JSX.Element {
+  return (
+    <kbd className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-[4px] border border-border bg-card px-1 font-sans text-[10px] font-medium text-muted-foreground">
+      {children}
+    </kbd>
+  );
+}
+
+function StatusHint({ keycap, label }: { keycap: string; label: string }): React.JSX.Element {
+  return (
+    <span className="hidden shrink-0 items-center gap-1.5 sm:flex">
+      <Keycap>{keycap}</Keycap>
+      <span>{label}</span>
+    </span>
+  );
+}
+
+function LoadingView(): React.JSX.Element {
+  return (
+    <div className="flex flex-1 items-center justify-center text-[12px] text-muted-foreground">
+      Loading…
+    </div>
+  );
+}
+
+function ErrorView({
+  message,
+  canGoUp,
+  onGoUp,
+}: {
+  message: string;
+  canGoUp: boolean;
+  onGoUp: () => void;
+}): React.JSX.Element {
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center gap-4 px-8 pb-10 text-center">
+      <span className="flex size-11 items-center justify-center rounded-full bg-muted">
+        <FolderX className="size-5 text-muted-foreground" strokeWidth={1.5} />
+      </span>
+      <div className="flex max-w-sm flex-col gap-1">
+        <p className="text-[13px] font-medium text-foreground">Can’t open this folder</p>
+        <p className="break-words text-[12px] leading-5 text-muted-foreground">{message}</p>
+      </div>
+      {canGoUp ? (
+        <button
+          type="button"
+          onClick={onGoUp}
+          className="inline-flex h-8 items-center rounded-md border border-border bg-card px-3 text-[12px] font-medium text-foreground outline-none transition-colors duration-150 ease-out-quart hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/40"
+        >
+          Go up one level
+        </button>
+      ) : null}
+    </div>
+  );
 }
 
 function App(): React.JSX.Element {
@@ -1002,14 +1060,22 @@ function App(): React.JSX.Element {
 
   const barName = barPath === "" ? "" : barPath === home ? "Home" : folderNameOf(barPath);
 
-  const barError =
-    state.phase === "error" ? state.error.message : state.phase === "renaming" ? state.error : null;
+  const barError = state.phase === "renaming" ? state.error : null;
+
+  const itemCount = displayedListing?.entries.length ?? 0;
+  const selectedCount = displayedSelection.paths.filter((path) => path !== PARENT_ROW_PATH).length;
+  const canGoUp = state.phase === "error" && parentPath(state.path) !== state.path;
+  const showStatusDetails =
+    barError === null &&
+    notice === null &&
+    (state.phase === "browsing" || state.phase === "renaming");
 
   return (
     <div className="flex h-full bg-background text-foreground">
       <Sidebar
         favorites={favorites}
         locations={locations}
+        activePath={barPath === "" ? null : barPath}
         disabled={state.phase === "renaming"}
         onOpen={openSidebarPath}
         onMove={moveFavorite}
@@ -1055,13 +1121,13 @@ function App(): React.JSX.Element {
             onCommit={(value) => void commitRename(value)}
             onCancel={cancelRename}
           />
+        ) : state.phase === "error" ? (
+          <ErrorView message={state.error.message} canGoUp={canGoUp} onGoUp={goUp} />
         ) : (
-          <div className="flex flex-1 items-center justify-center text-[13px] text-muted-foreground">
-            {state.phase === "loading" ? "Loading..." : null}
-          </div>
+          <LoadingView />
         )}
 
-        <div className="flex h-9 shrink-0 items-center gap-3 border-t border-border px-4 font-mono text-[11px] text-muted-foreground">
+        <footer className="flex h-9 shrink-0 items-center gap-4 border-t border-border bg-background px-4 font-mono text-[11px] text-muted-foreground">
           {barError ? (
             <span className="min-w-0 flex-1 truncate text-destructive">{barError}</span>
           ) : notice ? (
@@ -1071,10 +1137,19 @@ function App(): React.JSX.Element {
               <span dir="ltr">{displayPath(barPath, home)}</span>
             </span>
           )}
-          {state.phase === "loading" && (
-            <span className="shrink-0 text-muted-foreground">Loading...</span>
-          )}
-        </div>
+          {showStatusDetails ? (
+            <span className="shrink-0 tabular-nums">
+              {selectedCount > 0
+                ? `${selectedCount} of ${itemCount} selected`
+                : `${itemCount} ${itemCount === 1 ? "item" : "items"}`}
+            </span>
+          ) : null}
+          {showStatusDetails && selectedCount === 1 ? (
+            <StatusHint keycap="Space" label="Preview" />
+          ) : null}
+          {showStatusDetails ? <StatusHint keycap="Type" label="to jump" /> : null}
+          {state.phase === "loading" ? <span className="shrink-0">Loading…</span> : null}
+        </footer>
       </div>
 
       {quickLookEntry ? (

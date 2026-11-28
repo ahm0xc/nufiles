@@ -77,7 +77,7 @@ protocol.registerSchemesAsPrivileged([
 ]);
 
 function windowBackgroundColor(): string {
-  return nativeTheme.shouldUseDarkColors ? "#0a0a0a" : "#ffffff";
+  return nativeTheme.shouldUseDarkColors ? "#0e1116" : "#ffffff";
 }
 
 const dragIconEdge = 64;

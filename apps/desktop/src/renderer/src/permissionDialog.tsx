@@ -2,7 +2,7 @@
 import { useEffect, useRef } from "react";
 
 const buttonClass =
-  "h-8 rounded-md px-3 text-[13px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
+  "h-8 rounded-md px-3 text-[13px] outline-none transition-colors duration-150 ease-out-quart focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-offset-2 focus-visible:ring-offset-card";
 
 interface PermissionDialogProps {
   folderName: string;
@@ -24,25 +24,25 @@ export function PermissionDialog({
   }, []);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-8 dark:bg-black/60">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-8 dark:bg-black/60">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="permission-dialog-title"
-        className="w-full max-w-[420px] rounded-xl border border-border bg-card p-5 shadow-2xl"
+        className="w-full max-w-[440px] rounded-2xl border border-border bg-card p-6 shadow-[0_20px_60px_-20px_rgba(15,23,42,0.45)] dark:shadow-[0_20px_60px_-20px_rgba(0,0,0,0.8)]"
       >
         <h2 id="permission-dialog-title" className="text-[15px] font-medium text-card-foreground">
           Allow access to “{folderName}”?
         </h2>
-        <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
-          macOS blocked NuFiles from opening this folder. In System Settings, open Privacy &amp;
-          Security → Files and Folders and allow access, then try again.
+        <p className="mt-2 text-[13px] leading-5 text-muted-foreground">
+          macOS blocked NuFiles from opening this folder. Open System Settings → Privacy &amp;
+          Security → Files and Folders, allow access, then try again.
         </p>
-        <p className="mt-3 text-[11px] leading-relaxed text-muted-foreground/80">
-          If NuFiles isn’t listed, allow the app that launched it. In development that is your
-          terminal or editor. You may need to restart NuFiles after granting access.
+        <p className="mt-3 text-[12px] leading-5 text-muted-foreground">
+          If NuFiles isn’t listed, allow the app that launched it, such as your terminal. You may
+          need to restart NuFiles after granting access.
         </p>
-        <div className="mt-5 flex items-center justify-end gap-2">
+        <div className="mt-6 flex items-center justify-end gap-2">
           <button
             type="button"
             onClick={onDismiss}
@@ -53,9 +53,9 @@ export function PermissionDialog({
           <button
             type="button"
             onClick={onRetry}
-            className={`${buttonClass} border border-border text-foreground hover:bg-accent/60`}
+            className={`${buttonClass} border border-border bg-card text-foreground hover:bg-accent`}
           >
-            Try Again
+            Try again
           </button>
           <button
             ref={primaryRef}

@@ -290,10 +290,10 @@ export function QuickLookPanel({ entry, onClose }: QuickLookPanelProps): React.J
   }, []);
 
   return (
-    <div className="flex h-full w-full flex-col overflow-hidden rounded-[10px] bg-transparent text-foreground ring-1 ring-black/5 backdrop-blur-2xl dark:ring-white/10">
+    <div className="flex h-full w-full flex-col overflow-hidden rounded-xl bg-transparent text-foreground ring-1 ring-black/[0.08] backdrop-blur-2xl dark:ring-white/10">
       <header
         ref={headerRef}
-        className="flex h-11 shrink-0 items-center gap-3 border-b border-border/60 bg-transparent px-4 [app-region:drag]"
+        className="flex h-11 shrink-0 items-center gap-2.5 border-b border-border/60 bg-transparent px-4 [app-region:drag]"
       >
         <img
           src={entry.kind === "directory" ? folderIconUrl : fileIconUrl(entry)}
@@ -307,9 +307,9 @@ export function QuickLookPanel({ entry, onClose }: QuickLookPanelProps): React.J
           type="button"
           title="Close (Space)"
           onClick={onClose}
-          className="flex size-6 shrink-0 cursor-default items-center justify-center rounded-md text-muted-foreground [app-region:no-drag] hover:bg-accent hover:text-foreground"
+          className="flex size-6 shrink-0 cursor-default items-center justify-center rounded-md text-muted-foreground outline-none transition-colors duration-150 ease-out-quart [app-region:no-drag] hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40"
         >
-          <X className="size-4" aria-hidden="true" />
+          <X className="size-4" strokeWidth={1.5} aria-hidden="true" />
         </button>
       </header>
 
@@ -391,8 +391,8 @@ export function QuickLookWindow(): React.JSX.Element {
 
   if (entry === null) {
     return (
-      <div className="flex h-full items-center justify-center rounded-[10px] bg-transparent text-[13px] text-muted-foreground backdrop-blur-2xl">
-        Loading preview...
+      <div className="flex h-full items-center justify-center rounded-xl bg-transparent text-[13px] text-muted-foreground backdrop-blur-2xl">
+        Loading preview…
       </div>
     );
   }
