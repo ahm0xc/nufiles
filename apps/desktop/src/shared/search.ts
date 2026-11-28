@@ -19,7 +19,8 @@ export interface SearchRequest {
 
 /**
  * How a finished walk ended, besides the hits it already yielded. `seen` counts
- * every entry walked past, `stats` only the ones that had to be stat-ed.
+ * the entries walked past that the list would show, and `stats` the ones that
+ * had to be stat-ed.
  */
 export interface SearchSummary {
   truncated: boolean;

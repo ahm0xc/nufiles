@@ -12,7 +12,7 @@ import {
 import { parentPath } from "./fileBrowser";
 import { displayPath } from "./lib/format";
 import { fileIconUrl } from "./lib/fileIcons";
-import { emptySearch, matchRange, searchReducer } from "./lib/search";
+import { emptyMessage, emptySearch, matchRange, searchReducer, statusText } from "./lib/search";
 import { Keycap } from "./keycap";
 
 /** Long enough to swallow a burst of keys, short enough to feel immediate. */
@@ -129,24 +129,6 @@ export function SearchPalette({
     }
   }
 
-  const emptyMessage =
-    query === ""
-      ? "Type to search this folder."
-      : view.phase === "results"
-        ? "No matches."
-        : "Searching…";
-
-  const status =
-    view.phase === "idle"
-      ? "Type a name to search this folder"
-      : view.phase === "searching"
-        ? hits.length === 0
-          ? "Searching…"
-          : `${hits.length} found, still searching…`
-        : view.truncated
-          ? `${hits.length} results, keep typing`
-          : `${hits.length} ${hits.length === 1 ? "result" : "results"}`;
-
   return (
     <div
       className="fixed inset-0 z-50 flex items-start justify-center bg-black/25 px-6 pt-[12vh] dark:bg-black/55"
@@ -178,7 +160,7 @@ export function SearchPalette({
           </div>
 
           <CommandList label="Results">
-            <CommandEmpty>{emptyMessage}</CommandEmpty>
+            <CommandEmpty>{emptyMessage(view)}</CommandEmpty>
             {hits.map((hit) => (
               <CommandItem
                 key={hit.path}
@@ -199,7 +181,7 @@ export function SearchPalette({
         </Command>
 
         <div className="flex items-center gap-3 border-t border-border px-3.5 py-2 text-[11px] text-muted-foreground">
-          <span className="min-w-0 flex-1 truncate tabular-nums">{status}</span>
+          <span className="min-w-0 flex-1 truncate tabular-nums">{statusText(view)}</span>
           <span className="flex shrink-0 items-center gap-1">
             <Keycap>↑</Keycap>
             <Keycap>↓</Keycap>

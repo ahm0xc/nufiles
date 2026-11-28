@@ -201,6 +201,25 @@ Paths are relative to `apps/desktop/`.
 - `mergeHits` compares score before name, which arrived in PR 4 as planned; PR 3 sorted by
   name alone.
 
+## Review fixes
+
+Five findings from reading the four commits back, fixed together.
+
+- A directory that fails partway through a read no longer ends the walk. The iteration is
+  wrapped the way `opendir` already was, and the handle is closed on every exit path, including
+  abort. `searchTree` takes the opener as an optional third argument so a test can hand it a
+  folder that throws mid-read.
+- A walk cut short by the budget now says `No matches yet, the search ran out of time.` instead
+  of `No matches.` The empty and status text moved into `lib/search.ts`, where the reducer tests
+  cover both.
+- The abort test no longer expects exactly 25 hits. It asserts the walk stopped before the tree
+  ended, which is the behavior under test and does not depend on the 60 ms flush.
+- The match marker is skipped when folding a name changes its length, so it cannot land on the
+  wrong letters.
+- `seen` is documented as the visible entries walked past, which is what the probe prints.
+
+163 tests at the end.
+
 ## Not in this plan
 
 Content search, a scope bar, search history, Quick Look and the file context menu on a palette

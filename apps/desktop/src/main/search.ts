@@ -21,6 +21,7 @@ const batchIntervalMs = 60;
 export async function* searchTree(
   request: SearchRequest,
   signal: AbortSignal,
+  open: (path: string) => Promise<Dir> = opendir,
 ): AsyncGenerator<SearchHit[], SearchSummary> {
   const startedAtMs = Date.now();
   const stack = [request.root];
@@ -46,64 +47,71 @@ export async function* searchTree(
     let handle: Dir;
 
     try {
-      handle = await opendir(directory);
+      handle = await open(directory);
     } catch {
       // An unreadable folder is not a failed search, it is one folder to skip.
       continue;
     }
 
-    for await (const dirent of handle) {
-      if (signal.aborted) {
-        return summary();
+    try {
+      for await (const dirent of handle) {
+        if (signal.aborted) {
+          return summary();
+        }
+
+        if (Date.now() - startedAtMs >= request.budgetMs) {
+          truncated = true;
+          stack.length = 0;
+          break;
+        }
+
+        if (dirent.name.startsWith(".")) {
+          continue;
+        }
+
+        seen += 1;
+
+        const path = join(directory, dirent.name);
+
+        // A directory entry is a real folder, not a symlink to one, so the walk
+        // cannot loop. An app bundle is a file the user opens, not a tree.
+        if (dirent.isDirectory() && !isAppBundleName(dirent.name)) {
+          stack.push(path);
+        }
+
+        const score = scoreName(dirent.name, request.query);
+
+        if (score === null) {
+          continue;
+        }
+
+        stats += 1;
+        const entry = await entryFromDirent(directory, dirent);
+
+        if (entry === null) {
+          continue;
+        }
+
+        hits += 1;
+        batch.push({ ...entry, relativePath: relative(request.root, path), score });
+
+        if (hits >= request.limit) {
+          truncated = true;
+          stack.length = 0;
+          break;
+        }
+
+        if (batch.length >= batchSize || Date.now() - lastFlushMs >= batchIntervalMs) {
+          yield batch;
+          batch = [];
+          lastFlushMs = Date.now();
+        }
       }
-
-      if (Date.now() - startedAtMs >= request.budgetMs) {
-        truncated = true;
-        stack.length = 0;
-        break;
-      }
-
-      if (dirent.name.startsWith(".")) {
-        continue;
-      }
-
-      seen += 1;
-
-      const path = join(directory, dirent.name);
-
-      // A directory entry is a real folder, not a symlink to one, so the walk
-      // cannot loop. An app bundle is a file the user opens, not a tree.
-      if (dirent.isDirectory() && !isAppBundleName(dirent.name)) {
-        stack.push(path);
-      }
-
-      const score = scoreName(dirent.name, request.query);
-
-      if (score === null) {
-        continue;
-      }
-
-      stats += 1;
-      const entry = await entryFromDirent(directory, dirent);
-
-      if (entry === null) {
-        continue;
-      }
-
-      hits += 1;
-      batch.push({ ...entry, relativePath: relative(request.root, path), score });
-
-      if (hits >= request.limit) {
-        truncated = true;
-        stack.length = 0;
-        break;
-      }
-
-      if (batch.length >= batchSize || Date.now() - lastFlushMs >= batchIntervalMs) {
-        yield batch;
-        batch = [];
-        lastFlushMs = Date.now();
-      }
+    } catch {
+      // A folder that fails mid-read is still one folder to skip. Closing the
+      // handle here also covers the folder that disappeared while being read.
+    } finally {
+      await handle.close().catch(() => undefined);
     }
   }
 

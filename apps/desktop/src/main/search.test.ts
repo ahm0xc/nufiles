@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, opendir, rm, symlink, writeFile } from "node:fs/promises";
+import type { Dir, Dirent } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { SearchHit, SearchRequest, SearchSummary } from "../shared/search";
@@ -188,6 +189,48 @@ describe("searchTree", () => {
 
     const { hits } = await collect(request(root, "filler"), true);
 
-    expect(hits).toHaveLength(25);
+    // The first batch can be smaller than 25 when the 60 ms interval flushes
+    // before the size does, so what matters is that the walk stopped early.
+    expect(hits.length).toBeGreaterThan(0);
+    expect(hits.length).toBeLessThan(60);
+  });
+
+  test("skips a folder that fails mid-read and finishes the walk", async () => {
+    const root = await fixture();
+
+    await mkdir(join(root, "fragile"));
+
+    let closes = 0;
+    const fragile = {
+      async *[Symbol.asyncIterator](): AsyncGenerator<Dirent> {
+        yield { name: "report-fragile.txt" } as Dirent;
+        throw new Error("the read failed");
+      },
+      close: async (): Promise<void> => {
+        closes += 1;
+      },
+    } as unknown as Dir;
+
+    const open = (path: string): Promise<Dir> =>
+      path === join(root, "fragile") ? Promise.resolve(fragile) : opendir(path);
+
+    const iterator = searchTree(request(root, "report"), new AbortController().signal, open);
+    const hits: SearchHit[] = [];
+    let summary = { truncated: false, seen: 0, stats: 0 };
+
+    for (;;) {
+      const next = await iterator.next();
+
+      if (next.done) {
+        summary = next.value;
+        break;
+      }
+
+      hits.push(...next.value);
+    }
+
+    expect(relativePaths(hits)).toContain("archive/report.zip");
+    expect(summary.truncated).toBe(false);
+    expect(closes).toBe(1);
   });
 });

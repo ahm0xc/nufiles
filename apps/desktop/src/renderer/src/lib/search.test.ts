@@ -1,6 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import type { SearchBatch, SearchHit } from "../../../shared/search";
-import { emptySearch, matchRange, mergeHits, searchReducer } from "./search";
+import {
+  emptyMessage,
+  emptySearch,
+  matchRange,
+  mergeHits,
+  searchReducer,
+  statusText,
+} from "./search";
 import type { SearchView } from "./search";
 
 function hit(name: string, score: SearchHit["score"] = 1, parent = "/root"): SearchHit {
@@ -118,5 +125,51 @@ describe("matchRange", () => {
   test("has nothing to mark when the name does not match", () => {
     expect(matchRange("search.ts", "zzz")).toBeNull();
     expect(matchRange("search.ts", "  ")).toBeNull();
+  });
+
+  test("leaves the name unmarked when folding would shift the indices", () => {
+    expect(matchRange("İstanbul.ts", "stan")).toBeNull();
+  });
+});
+
+describe("emptyMessage", () => {
+  const finished = (hits: SearchHit[], truncated = false): SearchView => ({
+    phase: "results",
+    query: "t",
+    hits,
+    truncated,
+  });
+
+  test("asks for a query before anything is typed", () => {
+    expect(emptyMessage(emptySearch)).toBe("Type to search this folder.");
+  });
+
+  test("says it is still searching while the walk runs", () => {
+    expect(emptyMessage(searching("t"))).toBe("Searching…");
+  });
+
+  test("claims no matches only when the walk actually finished", () => {
+    expect(emptyMessage(finished([]))).toBe("No matches.");
+    expect(emptyMessage(finished([], true))).toBe("No matches yet, the search ran out of time.");
+  });
+});
+
+describe("statusText", () => {
+  test("counts while searching, then reports the total", () => {
+    expect(statusText(emptySearch)).toBe("Type a name to search this folder");
+    expect(statusText(searching("t"))).toBe("Searching…");
+    expect(statusText({ ...searching("t"), hits: [hit("a"), hit("b")] })).toBe(
+      "2 found, still searching…",
+    );
+    expect(statusText({ ...searching("t"), phase: "results", hits: [hit("a")] })).toBe("1 result");
+    expect(statusText({ ...searching("t"), phase: "results", hits: [hit("a"), hit("b")] })).toBe(
+      "2 results",
+    );
+  });
+
+  test("asks for a narrower query when the walk was cut short", () => {
+    expect(statusText({ ...searching("t"), phase: "results", truncated: true })).toBe(
+      "0 results, keep typing",
+    );
   });
 });
