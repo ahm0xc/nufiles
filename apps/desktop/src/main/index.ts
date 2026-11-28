@@ -162,6 +162,12 @@ function createWindow(): void {
 app.whenReady().then(() => {
   nativeTheme.themeSource = "system";
 
+  // A packaged build gets its icon from the bundle, but the dev binary would
+  // otherwise show Electron's logo in the Dock.
+  if (is.dev && process.platform === "darwin") {
+    app.dock?.setIcon(icon);
+  }
+
   protocol.handle(previewScheme, async (request) => {
     const path = new URL(request.url).searchParams.get("path");
 
