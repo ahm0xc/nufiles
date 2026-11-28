@@ -76,7 +76,7 @@ function RenameField({
           onCancel();
         }
       }}
-      className="max-w-full min-w-[6ch] select-text rounded bg-transparent px-1 text-[13px] text-foreground outline-none ring-1 ring-primary [field-sizing:content]"
+      className="max-w-full min-w-[6ch] select-text rounded-md bg-transparent px-1 text-[13px] text-foreground outline-none ring-1 ring-primary [field-sizing:content]"
     />
   );
 }
@@ -136,9 +136,9 @@ function ListHeader({ sort, columns, onSort, onToggleColumn }: ListHeaderProps):
   };
 
   return (
-    <div className="shrink-0 border-b border-border px-1.5" onContextMenu={columnMenu}>
+    <div className="shrink-0 border-b border-border px-2" onContextMenu={columnMenu}>
       <div
-        className={`${rowGrid} h-7 text-[11px] tracking-wider text-muted-foreground`}
+        className={`${rowGrid} h-8 text-[11px] font-medium text-muted-foreground`}
         style={{ gridTemplateColumns: gridTemplate(visible) }}
       >
         {visible.map(({ key, label, align }) => {
@@ -156,12 +156,14 @@ function ListHeader({ sort, columns, onSort, onToggleColumn }: ListHeaderProps):
               type="button"
               title={title}
               onClick={() => onSort(key)}
-              className={`flex min-w-0 cursor-default items-center gap-0.5 ${
+              className={`flex min-w-0 cursor-default items-center gap-0.5 outline-none focus-visible:text-foreground ${
                 align === "end" ? "justify-end" : ""
               } ${active ? "text-foreground" : "hover:text-foreground"}`}
             >
               <span className="truncate">{label}</span>
-              {active ? <Icon className="size-3 shrink-0" aria-hidden="true" /> : null}
+              {active ? (
+                <Icon className="size-3 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+              ) : null}
             </button>
           );
         })}
@@ -178,13 +180,13 @@ interface ParentRowProps {
 }
 
 function ParentRow({ selected, shape, columns, onOpen }: ParentRowProps): React.JSX.Element {
-  const secondary = selected ? "text-primary-foreground/80" : "text-muted-foreground";
+  const secondary = selected ? "text-primary-foreground" : "text-muted-foreground";
   const surface = selected
     ? `bg-primary text-primary-foreground ${shapeClasses[shape]}`
-    : "hover:bg-accent/60 rounded-md";
+    : "rounded-md";
 
   return (
-    <div className="px-1.5">
+    <div className="px-2">
       <div
         role="option"
         aria-selected={selected}
@@ -199,7 +201,7 @@ function ParentRow({ selected, shape, columns, onOpen }: ParentRowProps): React.
               alt=""
               aria-hidden="true"
               draggable={false}
-              className="size-[18px] shrink-0"
+              className={`size-[18px] shrink-0 ${selected ? "brightness-0 invert" : ""}`}
             />
           </div>
           <span className="block min-w-0 truncate">..</span>
@@ -246,23 +248,19 @@ function FileRow({
   onCommit,
   onCancel,
 }: FileRowProps): React.JSX.Element {
-  const secondary = renaming
-    ? "text-muted-foreground"
-    : selected
-      ? "text-primary-foreground/80"
-      : "text-muted-foreground";
+  const secondary = selected && !renaming ? "text-primary-foreground" : "text-muted-foreground";
   const surface = renaming
     ? "bg-muted text-foreground rounded-md"
     : selected
       ? `bg-primary text-primary-foreground ${shapeClasses[shape]}`
-      : "hover:bg-accent/60 rounded-md";
+      : "rounded-md";
   const { url: thumbnailUrl, targetRef } = useThumbnail(entry, 28);
   const selectionPaths = selectionEntries.map((selectionEntry) => selectionEntry.path);
   const inSelection = selectionPaths.includes(entry.path);
 
   return (
     <div
-      className="px-1.5"
+      className="px-2"
       onContextMenu={
         menu
           ? (event) => {
@@ -315,7 +313,7 @@ function FileRow({
             {thumbnailUrl ? (
               <img
                 src={thumbnailUrl}
-                className="max-h-7 max-w-7 rounded-[5px] object-contain ring-1 ring-border/50"
+                className={`max-h-7 max-w-7 rounded-md object-contain ring-1 ${selected && !renaming ? "ring-white/25" : "ring-border/60"}`}
                 decoding="async"
                 draggable={false}
                 alt=""
@@ -327,7 +325,9 @@ function FileRow({
                 alt=""
                 aria-hidden="true"
                 draggable={false}
-                className="size-[18px] shrink-0"
+                className={`size-[18px] shrink-0 ${
+                  selected && !renaming && entry.kind === "directory" ? "brightness-0 invert" : ""
+                }`}
               />
             )}
           </div>
@@ -430,8 +430,20 @@ export function FileList({
           onSort={onSort}
           onToggleColumn={onToggleColumn}
         />
-        <div className="flex flex-1 items-center justify-center text-[13px] text-muted-foreground">
-          This folder is empty
+        <div className="flex flex-1 flex-col items-center justify-center gap-4 px-8 pb-10 text-center">
+          <img
+            src={folderIconUrl}
+            alt=""
+            aria-hidden="true"
+            draggable={false}
+            className="size-14"
+          />
+          <div className="flex flex-col gap-1">
+            <p className="text-[13px] font-medium text-foreground">This folder is empty</p>
+            <p className="text-[12px] text-muted-foreground">
+              Files and folders you add will show up here
+            </p>
+          </div>
         </div>
       </div>
     );
@@ -504,8 +516,8 @@ export function FileList({
         ))}
       </div>
       {empty ? (
-        <div className="flex flex-1 items-center justify-center text-[13px] text-muted-foreground">
-          This folder is empty
+        <div className="flex flex-1 items-center justify-center px-8 pb-10 text-[12px] text-muted-foreground">
+          No files in this folder
         </div>
       ) : null}
     </div>
