@@ -124,7 +124,8 @@ export function TerminalPanel({
     }
 
     const terminal = new Terminal({
-      fontFamily: monoFontFamily(),
+      // The symbols font is a fallback only, so cell width still comes from the app font.
+      fontFamily: `${monoFontFamily()}, "Symbols Nerd Font Mono"`,
       fontSize: 12,
       cursorBlink: true,
       allowProposedApi: false,
