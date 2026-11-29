@@ -1,12 +1,13 @@
 # Terminal
 
-Implemented 2026-11-29 as two commits on `main`, plus this record. Each unit ended green on
+Implemented 2026-11-29 as three commits on `main`, plus this record. Each unit ended green on
 `bun run check-types && bun run lint && bun run fmt:check && bun test` (181 tests).
 
 | Commit    | Change                                                   |
 | --------- | -------------------------------------------------------- |
 | `ebeb1d1` | Run a shell in a panel at the bottom of the window on ⌘J |
 | `db56520` | Make the file list and the terminal one draggable split  |
+| `45fa8be` | Render Nerd Font icons in the terminal                   |
 
 ## What changes
 
@@ -81,6 +82,14 @@ Panels transition `flex-grow` for 160ms when ⌘J changes the split, and the tra
 switched off while a separator is being dragged, so the divider still tracks the pointer
 exactly.
 
+## Why the terminal bundles an icon font
+
+`alias ls="eza --color=always --icons=always"` prints Nerd Fonts private-use glyphs, and no
+macOS system font covers that range, so they came out as boxes. The app now ships Nerd Fonts'
+symbols-only build as a 1.2 MB WOFF2 and lists it after the app font in xterm's family: cell
+width still comes from SF Mono, and only glyphs the app font is missing fall through to the
+icon font. The notice is in `THIRD_PARTY_NOTICES.md`.
+
 ## The bug the live run caught
 
 Chromium pauses `ResizeObserver` callbacks and CSS transitions while the window is occluded, so
@@ -106,6 +115,7 @@ check reads what the window drew, not what the IPC answered. Run the app with
 | the terminal fills the panel (18 rows)                     | pass   |
 | header names the browsed folder                            | pass   |
 | dragging the separator resizes both panes                  | pass   |
+| `eza` icons render instead of boxes                        | pass   |
 | the shell starts in the browsed folder                     | pass   |
 | the pty sees `TERM=xterm-256color`, `TERM_PROGRAM=NuFiles` | pass   |
 | the shell can write in the folder                          | pass   |
