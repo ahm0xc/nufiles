@@ -9,6 +9,8 @@ import type {
   QuickLookDirection,
 } from "../shared/files";
 import type { SearchBatch } from "../shared/search";
+import { terminalChannel } from "../shared/terminal";
+import type { TerminalApi, TerminalData, TerminalExit } from "../shared/terminal";
 
 const files: FilesApi = {
   home: () => ipcRenderer.invoke(filesChannel.home),
@@ -128,7 +130,32 @@ const files: FilesApi = {
 };
 
 // Custom APIs for renderer
-const api = { files };
+const terminal: TerminalApi = {
+  start: (request) => ipcRenderer.invoke(terminalChannel.start, request),
+  write: (id, data) => ipcRenderer.send(terminalChannel.write, id, data),
+  resize: (id, cols, rows) => ipcRenderer.send(terminalChannel.resize, id, cols, rows),
+  stop: () => ipcRenderer.send(terminalChannel.stop),
+  onData: (listener) => {
+    const handler = (_event: Electron.IpcRendererEvent, data: TerminalData): void => listener(data);
+
+    ipcRenderer.on(terminalChannel.data, handler);
+
+    return () => {
+      ipcRenderer.removeListener(terminalChannel.data, handler);
+    };
+  },
+  onExit: (listener) => {
+    const handler = (_event: Electron.IpcRendererEvent, exit: TerminalExit): void => listener(exit);
+
+    ipcRenderer.on(terminalChannel.exit, handler);
+
+    return () => {
+      ipcRenderer.removeListener(terminalChannel.exit, handler);
+    };
+  },
+};
+
+const api = { files, terminal };
 
 // Use `contextBridge` APIs to expose Electron APIs to
 // renderer only if context isolation is enabled, otherwise

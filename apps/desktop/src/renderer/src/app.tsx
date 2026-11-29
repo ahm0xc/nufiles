@@ -47,6 +47,7 @@ import type { TypeAheadState } from "./lib/typeAhead";
 import { PermissionDialog } from "./permissionDialog";
 import { SearchPalette } from "./searchPalette";
 import { Sidebar } from "./sidebar";
+import { TerminalPanel } from "./terminalPanel";
 
 const initialState: BrowserState = { phase: "loading", path: "" };
 
@@ -161,6 +162,8 @@ function App(): React.JSX.Element {
   const [quickLookOpen, setQuickLookOpen] = useState(false);
   const [goToPathOpen, setGoToPathOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [terminalOpen, setTerminalOpen] = useState(false);
+  const [terminalFocused, setTerminalFocused] = useState(false);
   const [sidebarVisible, setSidebarVisible] = useState(true);
   const [history, setHistory] = useState<NavigationHistory>(emptyHistory);
   // Set when a load is a history traversal, so it doesn't push a new entry.
@@ -336,6 +339,8 @@ function App(): React.JSX.Element {
   const closeGoToPath = useCallback((): void => setGoToPathOpen(false), []);
 
   const closeSearch = useCallback((): void => setSearchOpen(false), []);
+
+  const toggleTerminal = useCallback((): void => setTerminalOpen((current) => !current), []);
 
   const chooseSearchHit = useCallback(
     (hit: SearchHit, openWithApp: boolean): void => {
@@ -643,6 +648,13 @@ function App(): React.JSX.Element {
     });
   }, [moveSelection, clearTypeAhead]);
 
+  // Closing the panel hands the keyboard back to the list.
+  useEffect(() => {
+    if (!terminalOpen) {
+      activeRowRef.current?.focus();
+    }
+  }, [terminalOpen]);
+
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent): void {
       // A dialog owns the keyboard while it is up, even if a click moved
@@ -827,6 +839,35 @@ function App(): React.JSX.Element {
     closeQuickLook,
     moveSelection,
   ]);
+
+  // Capture keeps ⌘J out of a focused xterm, which would otherwise type it into the shell.
+  useEffect(() => {
+    function onToggleTerminal(event: KeyboardEvent): void {
+      if (
+        !event.metaKey ||
+        event.ctrlKey ||
+        event.altKey ||
+        event.shiftKey ||
+        event.key.toLowerCase() !== "j"
+      ) {
+        return;
+      }
+
+      if (goToPathOpen || searchOpen || showPermissionDialog || state.phase === "renaming") {
+        return;
+      }
+
+      event.preventDefault();
+      event.stopPropagation();
+      toggleTerminal();
+    }
+
+    window.addEventListener("keydown", onToggleTerminal, true);
+
+    return () => {
+      window.removeEventListener("keydown", onToggleTerminal, true);
+    };
+  }, [goToPathOpen, searchOpen, showPermissionDialog, state.phase, toggleTerminal]);
 
   const displayedListing =
     state.phase === "browsing" || state.phase === "renaming"
@@ -1090,8 +1131,10 @@ function App(): React.JSX.Element {
     state.phase === "browsing" && !showPermissionDialog && !goToPathOpen && !searchOpen;
 
   useEffect(() => {
-    void window.api.files.setFileShortcutScope(fileShortcutsActive).catch(() => undefined);
-  }, [fileShortcutsActive]);
+    void window.api.files
+      .setFileShortcutScope(fileShortcutsActive && !terminalFocused)
+      .catch(() => undefined);
+  }, [fileShortcutsActive, terminalFocused]);
 
   useEffect(() => {
     return window.api.files.onFileShortcut((shortcut) => performFileShortcut(shortcut));
@@ -1317,6 +1360,13 @@ function App(): React.JSX.Element {
           <LoadingView />
         )}
 
+        <TerminalPanel
+          open={terminalOpen}
+          folder={barPath === "" ? (home ?? "/") : barPath}
+          onClose={toggleTerminal}
+          onFocusedChange={setTerminalFocused}
+        />
+
         <footer className="flex h-9 shrink-0 items-center gap-4 border-t border-border bg-background px-4 font-mono text-[11px] text-muted-foreground">
           {barError ? (
             <span className="min-w-0 flex-1 truncate text-destructive">{barError}</span>
@@ -1340,6 +1390,7 @@ function App(): React.JSX.Element {
           {showStatusDetails && selectedCount > 0 ? <StatusHint keycap="⌘↵" label="Menu" /> : null}
           {showStatusDetails ? <StatusHint keycap="Type" label="to jump" /> : null}
           {showStatusDetails ? <StatusHint keycap="⌘F" label="Search" /> : null}
+          {showStatusDetails ? <StatusHint keycap="⌘J" label="Terminal" /> : null}
           {state.phase === "loading" ? <span className="shrink-0">Loading…</span> : null}
         </footer>
       </div>

@@ -25,6 +25,8 @@ import type {
 import type { Columns } from "../shared/columns";
 import type { SortOrder } from "../shared/sorting";
 import { searchDefaults } from "../shared/search";
+import { terminalChannel } from "../shared/terminal";
+import type { TerminalStartRequest, TerminalStartResult } from "../shared/terminal";
 import type { ThumbnailRequest } from "../shared/thumbnails";
 import {
   createFolder,
@@ -62,6 +64,13 @@ import { setSortOrder } from "./sorting";
 import { createSearchSession } from "./search";
 import type { SearchSession } from "./search";
 import { readListing, unwatchDirectory, watchDirectory } from "./watcher";
+import {
+  resizeTerminal,
+  startTerminal,
+  stopAllTerminals,
+  stopTerminal,
+  writeTerminal,
+} from "./terminal";
 import { undoLast } from "./undo";
 import icon from "../../resources/icon.png?asset";
 
@@ -128,6 +137,21 @@ function searchSession(contents: Electron.WebContents): SearchSession {
   return session;
 }
 
+/** A request is trusted only once every field is the type the pty needs. */
+function terminalStartRequest(value: unknown): TerminalStartRequest | null {
+  if (typeof value !== "object" || value === null) {
+    return null;
+  }
+
+  const { cwd, cols, rows } = value as Record<string, unknown>;
+
+  if (typeof cwd !== "string" || typeof cols !== "number" || typeof rows !== "number") {
+    return null;
+  }
+
+  return { cwd, cols, rows };
+}
+
 function createWindow(): void {
   // Create the browser window.
   const mainWindow = new BrowserWindow({
@@ -163,6 +187,8 @@ function createWindow(): void {
 
   // A walk outlives the window that started it unless it is stopped here.
   mainWindow.on("closed", () => searches.get(contents)?.cancel());
+  // The shell belongs to the window, so it goes when the window goes.
+  mainWindow.on("closed", () => stopTerminal(contents));
 
   mainWindow.on("ready-to-show", () => {
     mainWindow.show();
@@ -333,6 +359,30 @@ app.whenReady().then(() => {
   ipcMain.on(filesChannel.cancelSearch, (event) => {
     searches.get(event.sender)?.cancel();
   });
+  ipcMain.handle(terminalChannel.start, (event, value: unknown): TerminalStartResult => {
+    const request = terminalStartRequest(value);
+
+    if (request === null) {
+      return { ok: false, message: "Invalid terminal request" };
+    }
+
+    return startTerminal(event.sender, request);
+  });
+  ipcMain.on(terminalChannel.write, (event, id: unknown, data: unknown) => {
+    if (typeof id !== "number" || typeof data !== "string") {
+      return;
+    }
+
+    writeTerminal(event.sender, id, data);
+  });
+  ipcMain.on(terminalChannel.resize, (event, id: unknown, cols: unknown, rows: unknown) => {
+    if (typeof id !== "number" || typeof cols !== "number" || typeof rows !== "number") {
+      return;
+    }
+
+    resizeTerminal(event.sender, id, cols, rows);
+  });
+  ipcMain.on(terminalChannel.stop, (event) => stopTerminal(event.sender));
 
   // Every window shows the same mounts, so one watcher tells them all.
   const stopWatchingLocations = watchLocations(() => {
@@ -342,6 +392,8 @@ app.whenReady().then(() => {
   });
 
   app.on("will-quit", () => stopWatchingLocations());
+
+  app.on("will-quit", () => stopAllTerminals());
 
   createWindow();
 
