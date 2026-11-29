@@ -143,8 +143,12 @@ const headerFolder = (): Promise<string | null> =>
     const found = ${panel};
     return found.root.querySelector("[title]")?.getAttribute("title") ?? null;
   })()`);
-async function waitFor(predicate: () => Promise<boolean>, label: string): Promise<void> {
-  for (let attempt = 0; attempt < 60; attempt += 1) {
+async function waitFor(
+  predicate: () => Promise<boolean>,
+  label: string,
+  attempts = 60,
+): Promise<void> {
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
     if (await predicate()) {
       return;
     }
@@ -400,33 +404,49 @@ async function runFlow(): Promise<void> {
   const frontmost = await activate();
 
   if (frontmost) {
-    // A divider drag leaves focus on the separator, as a splitter should.
-    await evaluate(`document.querySelector(".xterm-helper-textarea")?.focus()`);
     spawnSync("pbcopy", { input: `echo PASTED_${marker}` });
-    await execFileAsync("osascript", [
-      "-e",
-      'tell application "System Events" to keystroke "v" using command down',
-    ]);
-    await sleep(400);
-    await call("Input.dispatchKeyEvent", {
-      type: "rawKeyDown",
-      key: "Enter",
-      code: "Enter",
-      windowsVirtualKeyCode: 13,
-      nativeVirtualKeyCode: 13,
-    });
-    await call("Input.dispatchKeyEvent", {
-      type: "keyUp",
-      key: "Enter",
-      code: "Enter",
-      windowsVirtualKeyCode: 13,
-      nativeVirtualKeyCode: 13,
-    });
-    await waitFor(
-      async () => (await screenText()).includes(`PASTED_${marker}`),
-      "pasted command to run",
+
+    // The keystroke is delivered by another process, so it can land in
+    // whatever took focus in between. Two attempts, then call it failed.
+    let pasted = false;
+
+    for (let attempt = 0; attempt < 2 && !pasted; attempt += 1) {
+      await activate();
+      // A divider drag leaves focus on the separator, as a splitter should.
+      await evaluate(`document.querySelector(".xterm-helper-textarea")?.focus()`);
+      await execFileAsync("osascript", [
+        "-e",
+        'tell application "System Events" to keystroke "v" using command down',
+      ]);
+      await sleep(400);
+      await call("Input.dispatchKeyEvent", {
+        type: "rawKeyDown",
+        key: "Enter",
+        code: "Enter",
+        windowsVirtualKeyCode: 13,
+        nativeVirtualKeyCode: 13,
+      });
+      await call("Input.dispatchKeyEvent", {
+        type: "keyUp",
+        key: "Enter",
+        code: "Enter",
+        windowsVirtualKeyCode: 13,
+        nativeVirtualKeyCode: 13,
+      });
+      pasted = await waitFor(
+        async () => (await screenText()).includes(`PASTED_${marker}`),
+        "pasted command to run",
+        20,
+      )
+        .then(() => true)
+        .catch(() => false);
+    }
+
+    check(
+      "⌘V pastes into the shell",
+      pasted,
+      pasted ? "" : "the keystroke never reached the shell",
     );
-    check("⌘V pastes into the shell", true);
   } else {
     notes.push("⌘V skipped: the window never came to the front");
   }
@@ -439,7 +459,15 @@ async function runFlow(): Promise<void> {
   button?.click();
   return true;
 })()`);
-  await sleep(900);
+  // Reopening before the listing changes would reuse the shell in the old
+  // folder, which is the documented behaviour, so wait for the new path.
+  await waitFor(
+    async () =>
+      (await evaluate<string>(`document.querySelector("footer")?.textContent ?? ""`)).includes(
+        home,
+      ),
+    "the home listing",
+  );
   await commandJ(4);
   await waitFor(async () => (await panelHeight()) === 0, "panel to close before navigating");
   await commandJ(4);
