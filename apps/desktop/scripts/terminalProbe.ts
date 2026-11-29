@@ -118,8 +118,10 @@ async function commandJ(modifiers: number): Promise<void> {
 }
 
 const panel = `(() => {
-  const button = document.querySelector('button[aria-label="Close terminal"]');
-  return { button, root: button.parentElement.parentElement.parentElement };
+  const root = document
+    .querySelector('button[aria-label="Close terminal"]')
+    .closest('[data-slot="resizable-panel"]');
+  return { root };
 })()`;
 
 const panelHeight = (): Promise<number> =>
@@ -154,6 +156,9 @@ async function waitFor(predicate: () => Promise<boolean>, label: string): Promis
 }
 
 async function run(command: string, expected: string): Promise<string> {
+  // The panel focuses its shell on the next frame, which a background window
+  // may not reach; the keystrokes need the textarea now.
+  await evaluate(`document.querySelector(".xterm-helper-textarea")?.focus()`);
   await call("Input.insertText", { text: command });
   await sleep(120);
   await call("Input.dispatchKeyEvent", {
@@ -176,6 +181,7 @@ async function run(command: string, expected: string): Promise<string> {
 }
 
 const checks: Array<{ name: string; pass: boolean; detail: string }> = [];
+const notes: string[] = [];
 
 function check(name: string, pass: boolean, detail = ""): void {
   checks.push({ name, pass, detail });
@@ -183,134 +189,203 @@ function check(name: string, pass: boolean, detail = ""): void {
 
 await call("Runtime.enable");
 await call("Log.enable");
-await waitFor(
-  async () => (await evaluate<string>(`document.visibilityState`)) === "visible",
-  "visible window",
-);
-await waitFor(
-  async () => (await evaluate<string>(`document.body.textContent ?? ""`)).length > 0,
-  "app",
-);
+const failure = await runFlow()
+  .then(() => null)
+  .catch((error: unknown) => error);
 
-check("panel starts closed", (await panelHeight()) === 0);
+/** Brings the app to the front; Chromium pauses layout for an occluded window. */
+async function activate(): Promise<boolean> {
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    await execFileAsync("osascript", [
+      "-e",
+      'tell application "System Events" to set frontmost of first process whose name is "Electron" to true',
+    ]).catch(() => undefined);
 
-await commandJ(4);
-await waitFor(async () => (await panelHeight()) > 100, "panel to open");
-await sleep(300);
+    if ((await evaluate<string>(`document.visibilityState`)) === "visible") {
+      return true;
+    }
 
-check("⌘J opens the panel", (await panelHeight()) === 280, `height ${await panelHeight()}`);
-check("the terminal fills the panel", (await rowCount()) > 10, `${await rowCount()} rows`);
-check(
-  "header names the browsed folder",
-  (await headerFolder()) === folder,
-  String(await headerFolder()),
-);
+    await sleep(250);
+  }
 
-await waitFor(async () => (await screenText()).length > 0, "the shell's prompt");
+  return false;
+}
 
-const marker = `probe-${Date.now()}`;
-const pwd = await run(`echo "CWD=$PWD"`, `CWD=${folder}`);
-check("the shell starts in the browsed folder", pwd.includes(`CWD=${folder}`), "see painted rows");
+async function runFlow(): Promise<void> {
+  await activate();
+  await waitFor(
+    async () => (await evaluate<string>(`document.body.textContent ?? ""`)).length > 0,
+    "app",
+  );
 
-const env = await run(`echo "T=$TERM P=$TERM_PROGRAM"`, "T=xterm-256color P=NuFiles");
-check(
-  "the pty sees the xterm environment",
-  env.includes("T=xterm-256color P=NuFiles"),
-  "see painted rows",
-);
+  check("panel starts closed", (await panelHeight()) === 0);
 
-const wrote = await run(
-  `rm -f probe.txt && echo ${marker} > probe.txt && printf 'FILE=%s\\n' "$(cat probe.txt)"`,
-  `FILE=${marker}`,
-);
-check("the shell can write in the folder", wrote.includes(`FILE=${marker}`), "see painted rows");
+  await commandJ(4);
+  await waitFor(async () => (await panelHeight()) > 100, "panel to open");
+  await sleep(300);
 
-await call("Input.insertText", { text: "j" });
-await sleep(120);
-await call("Input.dispatchKeyEvent", {
-  type: "rawKeyDown",
-  key: "Backspace",
-  code: "Backspace",
-  windowsVirtualKeyCode: 8,
-  nativeVirtualKeyCode: 51,
-});
-await call("Input.dispatchKeyEvent", {
-  type: "keyUp",
-  key: "Backspace",
-  code: "Backspace",
-  windowsVirtualKeyCode: 8,
-  nativeVirtualKeyCode: 51,
-});
-await sleep(200);
-check(
-  "a plain j does not toggle the panel",
-  (await panelHeight()) > 100,
-  `height ${await panelHeight()}`,
-);
+  check("⌘J opens the panel", (await panelHeight()) === 280, `height ${await panelHeight()}`);
+  check("the terminal fills the panel", (await rowCount()) > 10, `${await rowCount()} rows`);
+  check(
+    "header names the browsed folder",
+    (await headerFolder()) === folder,
+    String(await headerFolder()),
+  );
 
-await commandJ(4);
-await waitFor(async () => (await panelHeight()) === 0, "panel to close");
-check("⌘J closes the panel", true);
+  const filesHeight = (): Promise<number> =>
+    evaluate<number>(`(() => {
+      const handle = document.querySelector('[data-slot="resizable-handle"]');
+      return Math.round(handle.previousElementSibling.getBoundingClientRect().height);
+    })()`);
 
-await commandJ(4);
-await waitFor(async () => (await panelHeight()) > 100, "panel to reopen");
-const kept = await screenText();
-check(
-  "reopening keeps the shell's scrollback",
-  kept.includes(`FILE=${marker}`),
-  "see painted rows",
-);
+  const handleBox = await evaluate<{ x: number; y: number }>(`(() => {
+    const rect = document.querySelector('[data-slot="resizable-handle"]').getBoundingClientRect();
+    return { x: Math.round(rect.left + rect.width / 2), y: Math.round(rect.top + rect.height / 2) };
+  })()`);
+  const drag = (type: string, y: number, buttons: number): Promise<unknown> =>
+    call("Input.dispatchMouseEvent", {
+      type,
+      x: handleBox.x,
+      y,
+      button: "left",
+      buttons,
+      clickCount: 1,
+    });
+  const filesBefore = await filesHeight();
+  const terminalBefore = await panelHeight();
 
-// ⌘V must reach the shell, not the file selection's paste.
-await call("Input.insertText", { text: "" });
-spawnSync("pbcopy", { input: `echo PASTED_${marker}` });
-await execFileAsync("osascript", [
-  "-e",
-  'tell application "System Events" to keystroke "v" using command down',
-]);
-await sleep(400);
-await call("Input.dispatchKeyEvent", {
-  type: "rawKeyDown",
-  key: "Enter",
-  code: "Enter",
-  windowsVirtualKeyCode: 13,
-  nativeVirtualKeyCode: 13,
-});
-await call("Input.dispatchKeyEvent", {
-  type: "keyUp",
-  key: "Enter",
-  code: "Enter",
-  windowsVirtualKeyCode: 13,
-  nativeVirtualKeyCode: 13,
-});
-await waitFor(
-  async () => (await screenText()).includes(`PASTED_${marker}`),
-  "pasted command to run",
-);
-check("⌘V pastes into the shell", true);
+  await drag("mousePressed", handleBox.y, 1);
+  for (let step = 1; step <= 4; step += 1) {
+    await drag("mouseMoved", handleBox.y - step * 15, 1);
+    await sleep(25);
+  }
+  await drag("mouseReleased", handleBox.y - 60, 0);
+  await sleep(300);
 
-// A shell started elsewhere is not dragged along when the folder changes.
-// The sidebar's Home is the OS home, not the dev start folder.
-const home = homedir();
-await evaluate(`(() => {
+  const filesAfter = await filesHeight();
+  const terminalAfter = await panelHeight();
+  check(
+    "dragging the separator resizes both panes",
+    terminalAfter > terminalBefore && filesAfter < filesBefore,
+    `terminal ${terminalBefore}->${terminalAfter}, files ${filesBefore}->${filesAfter}`,
+  );
+
+  await waitFor(async () => (await screenText()).length > 0, "the shell's prompt");
+
+  const marker = `probe-${Date.now()}`;
+  const pwd = await run(`echo "CWD=$PWD"`, `CWD=${folder}`);
+  check(
+    "the shell starts in the browsed folder",
+    pwd.includes(`CWD=${folder}`),
+    "see painted rows",
+  );
+
+  const env = await run(`echo "T=$TERM P=$TERM_PROGRAM"`, "T=xterm-256color P=NuFiles");
+  check(
+    "the pty sees the xterm environment",
+    env.includes("T=xterm-256color P=NuFiles"),
+    "see painted rows",
+  );
+
+  const wrote = await run(
+    `rm -f probe.txt && echo ${marker} > probe.txt && printf 'FILE=%s\\n' "$(cat probe.txt)"`,
+    `FILE=${marker}`,
+  );
+  check("the shell can write in the folder", wrote.includes(`FILE=${marker}`), "see painted rows");
+
+  await call("Input.insertText", { text: "j" });
+  await sleep(120);
+  await call("Input.dispatchKeyEvent", {
+    type: "rawKeyDown",
+    key: "Backspace",
+    code: "Backspace",
+    windowsVirtualKeyCode: 8,
+    nativeVirtualKeyCode: 51,
+  });
+  await call("Input.dispatchKeyEvent", {
+    type: "keyUp",
+    key: "Backspace",
+    code: "Backspace",
+    windowsVirtualKeyCode: 8,
+    nativeVirtualKeyCode: 51,
+  });
+  await sleep(200);
+  check(
+    "a plain j does not toggle the panel",
+    (await panelHeight()) > 100,
+    `height ${await panelHeight()}`,
+  );
+
+  await commandJ(4);
+  await waitFor(async () => (await panelHeight()) === 0, "panel to close");
+  check("⌘J closes the panel", true);
+
+  await commandJ(4);
+  await waitFor(async () => (await panelHeight()) > 100, "panel to reopen");
+  const kept = await screenText();
+  check(
+    "reopening keeps the shell's scrollback",
+    kept.includes(`FILE=${marker}`),
+    "see painted rows",
+  );
+
+  // ⌘V must reach the shell, not the file selection's paste. The keystroke is
+  // synthesised through System Events, so it only means something in front.
+  const frontmost = await activate();
+
+  if (frontmost) {
+    spawnSync("pbcopy", { input: `echo PASTED_${marker}` });
+    await execFileAsync("osascript", [
+      "-e",
+      'tell application "System Events" to keystroke "v" using command down',
+    ]);
+    await sleep(400);
+    await call("Input.dispatchKeyEvent", {
+      type: "rawKeyDown",
+      key: "Enter",
+      code: "Enter",
+      windowsVirtualKeyCode: 13,
+      nativeVirtualKeyCode: 13,
+    });
+    await call("Input.dispatchKeyEvent", {
+      type: "keyUp",
+      key: "Enter",
+      code: "Enter",
+      windowsVirtualKeyCode: 13,
+      nativeVirtualKeyCode: 13,
+    });
+    await waitFor(
+      async () => (await screenText()).includes(`PASTED_${marker}`),
+      "pasted command to run",
+    );
+    check("⌘V pastes into the shell", true);
+  } else {
+    notes.push("⌘V skipped: the window never came to the front");
+  }
+
+  // A shell started elsewhere is not dragged along when the folder changes.
+  // The sidebar's Home is the OS home, not the dev start folder.
+  const home = homedir();
+  await evaluate(`(() => {
   const button = [...document.querySelectorAll("button")].find((b) => b.textContent?.startsWith("Home"));
   button?.click();
   return true;
 })()`);
-await sleep(900);
-await commandJ(4);
-await waitFor(async () => (await panelHeight()) === 0, "panel to close before navigating");
-await commandJ(4);
-await waitFor(async () => (await headerFolder()) === home, "a shell in the new folder");
-await waitFor(async () => (await screenText()).length > 0, "the new shell's prompt");
-check("reopening in another folder starts a shell there", (await headerFolder()) === home, home);
+  await sleep(900);
+  await commandJ(4);
+  await waitFor(async () => (await panelHeight()) === 0, "panel to close before navigating");
+  await commandJ(4);
+  await waitFor(async () => (await headerFolder()) === home, "a shell in the new folder");
+  await waitFor(async () => (await screenText()).length > 0, "the new shell's prompt");
+  check("reopening in another folder starts a shell there", (await headerFolder()) === home, home);
 
-const moved = await run(`echo "CWD=$PWD"`, `CWD=${home}`);
-check("the new shell is in the new folder", moved.includes(`CWD=${home}`), "see painted rows");
+  const moved = await run(`echo "CWD=$PWD"`, `CWD=${home}`);
+  check("the new shell is in the new folder", moved.includes(`CWD=${home}`), "see painted rows");
+
+  check("no console errors", problems.length === 0, problems.join(" | "));
+}
 
 const rows = await screenText();
-check("no console errors", problems.length === 0, problems.join(" | "));
-
 const failed = checks.filter((entry) => !entry.pass);
 
 console.log(
@@ -320,6 +395,8 @@ console.log(
       rows: await rowCount(),
       checks,
       problems,
+      notes,
+      failure: failure === null ? null : String(failure),
       paintedRows: rows.split("\n").map((row) => row.trimEnd()),
     },
     null,
@@ -328,4 +405,4 @@ console.log(
 );
 
 socket.close();
-process.exit(failed.length === 0 ? 0 : 1);
+process.exit(failed.length === 0 && failure === null ? 0 : 1);

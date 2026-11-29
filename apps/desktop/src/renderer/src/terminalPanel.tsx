@@ -1,4 +1,3 @@
-/* oxlint-disable jsx-a11y/no-static-element-interactions -- the drag handle is a pointer-only resize affordance */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Terminal } from "@xterm/xterm";
 import type { ITheme } from "@xterm/xterm";
@@ -13,19 +12,6 @@ type TerminalSession =
   | { phase: "starting"; folder: string }
   | { phase: "running"; folder: string; id: number }
   | { phase: "failed"; folder: string; message: string };
-
-const defaultHeight = 280;
-const minHeight = 120;
-// The title bar and the file list keep at least this much room above the panel.
-const bottomReserve = 220;
-
-function maxHeight(): number {
-  return Math.max(minHeight, window.innerHeight - bottomReserve);
-}
-
-function clampHeight(value: number): number {
-  return Math.min(Math.max(value, minHeight), maxHeight());
-}
 
 /** The default xterm palette is built for a dark sheet, so each scheme gets its own. */
 const ansiDark: ITheme = {
@@ -111,9 +97,7 @@ export function TerminalPanel({
   // output from a shell that was replaced is dropped instead of painted.
   const pendingDataRef = useRef<TerminalData[]>([]);
   const pendingExitRef = useRef<TerminalExit | null>(null);
-  const resizeStartRef = useRef<{ y: number; height: number } | null>(null);
   const [session, setSession] = useState<TerminalSession>({ phase: "idle" });
-  const [height, setHeight] = useState(() => clampHeight(defaultHeight));
 
   const updateSession = useCallback((next: TerminalSession): void => {
     sessionRef.current = next;
@@ -124,13 +108,13 @@ export function TerminalPanel({
     fitRef.current?.fit();
   }, []);
 
-  // The inner box already has its final height when the panel opens, so the
-  // terminal is measured as soon as the reveal starts rather than at its end.
+  // The panel's final size is in the DOM by the time this runs, so opening
+  // measures the real height even if the separate resize observer stays quiet.
   useLayoutEffect(() => {
-    if (open && height > 0) {
+    if (open) {
       fitTerminal();
     }
-  }, [open, height, fitTerminal]);
+  }, [open, fitTerminal]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -349,90 +333,37 @@ export function TerminalPanel({
     };
   }, [updateSession]);
 
-  useEffect(() => {
-    const onWindowResize = (): void => setHeight((current) => clampHeight(current));
-
-    window.addEventListener("resize", onWindowResize);
-
-    return () => {
-      window.removeEventListener("resize", onWindowResize);
-    };
-  }, []);
-
-  function beginResize(event: React.PointerEvent<HTMLDivElement>): void {
-    event.preventDefault();
-    event.currentTarget.setPointerCapture(event.pointerId);
-    resizeStartRef.current = { y: event.clientY, height };
-  }
-
-  function moveResize(event: React.PointerEvent<HTMLDivElement>): void {
-    const start = resizeStartRef.current;
-
-    if (start === null) {
-      return;
-    }
-
-    setHeight(clampHeight(start.height + start.y - event.clientY));
-  }
-
-  function endResize(event: React.PointerEvent<HTMLDivElement>): void {
-    if (resizeStartRef.current === null) {
-      return;
-    }
-
-    resizeStartRef.current = null;
-
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-    }
-  }
-
   const folderLabel = session.phase === "idle" ? folder : session.folder;
 
   return (
-    <div
-      style={{ height: open ? height : 0 }}
-      inert={!open}
-      className="shrink-0 overflow-hidden transition-[height] duration-[180ms] ease-out-quart"
-    >
-      {/* The inner box keeps the full height while the outer one animates, so
-          the terminal can be measured before the reveal finishes. */}
-      <div style={{ height }} className="flex flex-col border-t border-border bg-background">
-        <hr
-          aria-label="Resize terminal"
-          className="m-0 h-1.5 shrink-0 cursor-row-resize border-0 bg-transparent hover:bg-border/60"
-          onPointerDown={beginResize}
-          onPointerMove={moveResize}
-          onPointerUp={endResize}
-          onPointerCancel={endResize}
-        />
-        <div className="flex h-7 shrink-0 items-center gap-2 border-b border-border px-2">
-          <span className="shrink-0 text-[11px] font-medium text-foreground">Terminal</span>
-          <span
-            dir="rtl"
-            title={folderLabel}
-            className="min-w-0 flex-1 truncate text-left font-mono text-[11px] text-muted-foreground"
-          >
-            <span dir="ltr">{folderLabel}</span>
-          </span>
-          <button
-            type="button"
-            aria-label="Close terminal"
-            title="Close terminal (⌘J)"
-            className="flex size-5 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors duration-150 ease-out-quart hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40"
-            onClick={onClose}
-          >
-            <X className="size-3.5" strokeWidth={1.5} />
-          </button>
-        </div>
-        <div className="relative min-h-0 flex-1">
-          <div ref={containerRef} className="absolute inset-0" />
-          {session.phase === "failed" ? (
-            <div className="absolute inset-0 flex items-center justify-center bg-background px-4 text-center text-[12px] text-muted-foreground">
-              {session.message}
-            </div>
-          ) : null}
-        </div>
+    <div inert={!open} className="flex h-full min-h-0 flex-col bg-background">
+      <div className="flex h-7 shrink-0 items-center gap-2 border-b border-border px-2">
+        <span className="shrink-0 text-[11px] font-medium text-foreground">Terminal</span>
+        <span
+          dir="rtl"
+          title={folderLabel}
+          className="min-w-0 flex-1 truncate text-left font-mono text-[11px] text-muted-foreground"
+        >
+          <span dir="ltr">{folderLabel}</span>
+        </span>
+        <button
+          type="button"
+          aria-label="Close terminal"
+          title="Close terminal (⌘J)"
+          className="flex size-5 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors duration-150 ease-out-quart hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40"
+          onClick={onClose}
+        >
+          <X className="size-3.5" strokeWidth={1.5} />
+        </button>
+      </div>
+      <div className="relative min-h-0 flex-1">
+        {/* xterm sizes itself to one row unless the host hands it the height. */}
+        <div ref={containerRef} className="h-full w-full [&>.xterm]:h-full" />
+        {session.phase === "failed" ? (
+          <div className="absolute inset-0 flex items-center justify-center bg-background px-4 text-center text-[12px] text-muted-foreground">
+            {session.message}
+          </div>
+        ) : null}
       </div>
     </div>
   );

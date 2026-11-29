@@ -48,6 +48,8 @@ import { PermissionDialog } from "./permissionDialog";
 import { SearchPalette } from "./searchPalette";
 import { Sidebar } from "./sidebar";
 import { TerminalPanel } from "./terminalPanel";
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "./components/ui/resizable";
+import { usePanelRef } from "react-resizable-panels";
 
 const initialState: BrowserState = { phase: "loading", path: "" };
 
@@ -164,6 +166,8 @@ function App(): React.JSX.Element {
   const [searchOpen, setSearchOpen] = useState(false);
   const [terminalOpen, setTerminalOpen] = useState(false);
   const [terminalFocused, setTerminalFocused] = useState(false);
+  const [terminalDragging, setTerminalDragging] = useState(false);
+  const terminalPanel = usePanelRef();
   const [sidebarVisible, setSidebarVisible] = useState(true);
   const [history, setHistory] = useState<NavigationHistory>(emptyHistory);
   // Set when a load is a history traversal, so it doesn't push a new entry.
@@ -341,6 +345,24 @@ function App(): React.JSX.Element {
   const closeSearch = useCallback((): void => setSearchOpen(false), []);
 
   const toggleTerminal = useCallback((): void => setTerminalOpen((current) => !current), []);
+
+  // The panel is collapsed and expanded through the library's own handle, so a
+  // drag keeps working and ⌘J restores the height the user last chose.
+  useEffect(() => {
+    const panel = terminalPanel.current;
+
+    if (panel === null) {
+      return;
+    }
+
+    if (terminalOpen && panel.isCollapsed()) {
+      panel.expand();
+    }
+
+    if (!terminalOpen && !panel.isCollapsed()) {
+      panel.collapse();
+    }
+  }, [terminalOpen, terminalPanel]);
 
   const chooseSearchHit = useCallback(
     (hit: SearchHit, openWithApp: boolean): void => {
@@ -1324,48 +1346,97 @@ function App(): React.JSX.Element {
           onForward={goForward}
         />
 
-        {displayedListing ? (
-          <FileList
-            listing={displayedListing}
-            selection={displayedSelection}
-            activeRowRef={activeRowRef}
-            renaming={renaming}
-            cutPaths={cutPaths}
-            dimmed={state.phase === "loading"}
-            showParent={showParent}
-            columns={columns}
-            onSort={changeSort}
-            onToggleColumn={changeColumns}
-            onSelect={(path, { shiftKey, metaKey }) => {
-              clearTypeAhead();
+        <div className="flex min-h-0 flex-1 flex-col">
+          <ResizablePanelGroup
+            orientation="vertical"
+            className="min-h-0 flex-1"
+            data-dragging={terminalDragging ? "" : undefined}
+          >
+            <ResizablePanel id="files" minSize={200} className="min-h-0">
+              <div className="flex h-full min-h-0 flex-col">
+                {displayedListing ? (
+                  <FileList
+                    listing={displayedListing}
+                    selection={displayedSelection}
+                    activeRowRef={activeRowRef}
+                    renaming={renaming}
+                    cutPaths={cutPaths}
+                    dimmed={state.phase === "loading"}
+                    showParent={showParent}
+                    columns={columns}
+                    onSort={changeSort}
+                    onToggleColumn={changeColumns}
+                    onSelect={(path, { shiftKey, metaKey }) => {
+                      clearTypeAhead();
 
-              if (metaKey) {
-                dispatch({ type: "toggle", path });
-              } else if (shiftKey) {
-                dispatch({ type: "extend", path, parentVisible: showParent });
-              } else {
-                dispatch({ type: "select", path });
+                      if (metaKey) {
+                        dispatch({ type: "toggle", path });
+                      } else if (shiftKey) {
+                        dispatch({ type: "extend", path, parentVisible: showParent });
+                      } else {
+                        dispatch({ type: "select", path });
+                      }
+                    }}
+                    onOpenParent={goUp}
+                    onOpenEntry={openEntry}
+                    onMenuCommand={(id, target) => void runFileCommand(id, target)}
+                    onDraft={(value) => dispatch({ type: "draft", value })}
+                    onCommit={(value) => void commitRename(value)}
+                    onCancel={cancelRename}
+                  />
+                ) : state.phase === "error" ? (
+                  <ErrorView message={state.error.message} canGoUp={canGoUp} onGoUp={goUp} />
+                ) : (
+                  <LoadingView />
+                )}
+              </div>
+            </ResizablePanel>
+
+            <ResizableHandle
+              withHandle
+              className={
+                terminalOpen
+                  ? "after:h-2 transition-opacity duration-150 ease-out-quart"
+                  : "pointer-events-none opacity-0"
               }
-            }}
-            onOpenParent={goUp}
-            onOpenEntry={openEntry}
-            onMenuCommand={(id, target) => void runFileCommand(id, target)}
-            onDraft={(value) => dispatch({ type: "draft", value })}
-            onCommit={(value) => void commitRename(value)}
-            onCancel={cancelRename}
-          />
-        ) : state.phase === "error" ? (
-          <ErrorView message={state.error.message} canGoUp={canGoUp} onGoUp={goUp} />
-        ) : (
-          <LoadingView />
-        )}
+              onPointerDown={() => setTerminalDragging(true)}
+              onPointerUp={() => setTerminalDragging(false)}
+              onPointerCancel={() => setTerminalDragging(false)}
+            />
 
-        <TerminalPanel
-          open={terminalOpen}
-          folder={barPath === "" ? (home ?? "/") : barPath}
-          onClose={toggleTerminal}
-          onFocusedChange={setTerminalFocused}
-        />
+            <ResizablePanel
+              id="terminal"
+              panelRef={terminalPanel}
+              collapsible
+              collapsedSize={0}
+              defaultSize={280}
+              minSize={140}
+              maxSize="70%"
+              className="min-h-0"
+              style={{ overflow: "hidden" }}
+              onResize={(size) => {
+                // Only a drag moves the panel on its own; ⌘J goes through the
+                // effect above, and the library also reports sizes on re-render.
+                if (!terminalDragging) {
+                  return;
+                }
+
+                const open = size.inPixels > 1;
+
+                if (open !== terminalOpen) {
+                  setTerminalOpen(open);
+                }
+              }}
+            >
+              <TerminalPanel
+                open={terminalOpen}
+                folder={barPath === "" ? (home ?? "/") : barPath}
+                onClose={toggleTerminal}
+                onFocusedChange={setTerminalFocused}
+              />
+            </ResizablePanel>
+          </ResizablePanelGroup>
+        </div>
 
         <footer className="flex h-9 shrink-0 items-center gap-4 border-t border-border bg-background px-4 font-mono text-[11px] text-muted-foreground">
           {barError ? (
