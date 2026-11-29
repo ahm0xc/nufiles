@@ -5,6 +5,8 @@ import type { FileShortcut } from "../shared/files";
 interface ShortcutInput {
   type: string;
   key: string;
+  /** The physical key, such as "KeyV"; Option changes `key` on macOS. */
+  code?: string;
   meta: boolean;
   control: boolean;
   alt: boolean;
@@ -18,6 +20,9 @@ const shortcutByKey: Record<string, FileShortcut> = {
   x: "cut",
   z: "undo",
 };
+
+/** ⌘⌥V turns a copied item into a move, the way Finder's "Move Item Here" does. */
+const moveShortcutKey = "v";
 
 /**
  * On macOS the Edit menu owns ⌘C/⌘X/⌘V/⌘Z: the accelerator is resolved in the
@@ -43,11 +48,22 @@ export function fileShortcutFor(
     return null;
   }
 
-  if (!input.meta || input.control || input.alt || input.shift) {
+  if (!input.meta || input.control || input.shift) {
     return null;
   }
 
-  return shortcutByKey[input.key.toLowerCase()] ?? null;
+  const key = input.key.toLowerCase();
+
+  if (input.alt) {
+    // With Option held, macOS reports the character the layout produces (⌥V is
+    // "√"), so the physical key is what names the shortcut.
+    const wantsMove =
+      key === moveShortcutKey || input.code?.toLowerCase() === `key${moveShortcutKey}`;
+
+    return wantsMove ? "paste-move" : null;
+  }
+
+  return shortcutByKey[key] ?? null;
 }
 
 /** Claims the keystroke before the Edit menu does, when the renderer asked for it. */

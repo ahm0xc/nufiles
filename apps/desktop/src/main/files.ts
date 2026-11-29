@@ -182,12 +182,18 @@ export async function duplicateEntries(paths: string[]): Promise<string[]> {
   return created;
 }
 
-export async function pasteInto(directory: string): Promise<string[]> {
+/**
+ * Copies or moves the clipboard into `directory`. `move` ignores how the items
+ * were copied, so ⌘⌥V pastes a copy as a move and leaves nothing behind.
+ */
+export async function pasteInto(directory: string, move = false): Promise<string[]> {
   const current = clipboard;
 
   if (current === null) {
     return [];
   }
+
+  const mode: ClipboardMode = move ? "cut" : current.mode;
 
   const sources: Array<{ path: string; directoryEntry: boolean }> = [];
 
@@ -212,13 +218,13 @@ export async function pasteInto(directory: string): Promise<string[]> {
 
   try {
     for (const source of sources) {
-      if (current.mode === "cut" && dirname(source.path) === directory) {
+      if (mode === "cut" && dirname(source.path) === directory) {
         continue;
       }
 
       const target = await uniqueTarget(directory, basename(source.path), source.directoryEntry);
 
-      if (current.mode === "copy") {
+      if (mode === "copy") {
         await fs.cp(source.path, target, { recursive: true });
       } else {
         await movePath(source.path, target);
@@ -230,15 +236,14 @@ export async function pasteInto(directory: string): Promise<string[]> {
   } finally {
     // A paste that fails halfway has still copied or moved the earlier items, so
     // they are recorded even when the loop throws.
-    if (current.mode === "copy" && created.length > 0) {
+    if (mode === "copy" && created.length > 0) {
       recordUndo({ kind: "copies", created });
     } else if (moves.length > 0) {
       recordUndo({ kind: "moves", items: moves });
     }
   }
 
-  clipboard =
-    current.mode === "cut" ? null : { mode: "copy", paths: sources.map((source) => source.path) };
+  clipboard = mode === "cut" ? null : { mode: "copy", paths: sources.map((source) => source.path) };
 
   return created;
 }

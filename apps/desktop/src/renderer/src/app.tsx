@@ -1095,8 +1095,9 @@ function App(): React.JSX.Element {
             break;
           }
 
-          case "paste": {
-            const created = await window.api.files.paste(directory);
+          case "paste":
+          case "paste-move": {
+            const created = await window.api.files.paste(directory, id === "paste-move");
             setCutPaths([]);
 
             if (created.length > 0) {
@@ -1154,8 +1155,8 @@ function App(): React.JSX.Element {
         return;
       }
 
-      if (command === "paste") {
-        void runFileCommand("paste", { kind: "background", directory: state.listing.path });
+      if (command === "paste" || command === "paste-move") {
+        void runFileCommand(command, { kind: "background", directory: state.listing.path });
         return;
       }
 

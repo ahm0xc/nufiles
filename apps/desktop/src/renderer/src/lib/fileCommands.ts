@@ -12,7 +12,8 @@ export type FileCommandId =
   | "copy-path"
   | "trash"
   | "new-folder"
-  | "paste";
+  | "paste"
+  | "paste-move";
 
 export type FileCommandDefinition = CommandDefinition<FileCommandId>;
 
@@ -43,6 +44,7 @@ export const backgroundCommandGroups: FileCommandDefinition[][] = [
   [
     { id: "new-folder", label: "New Folder" },
     { id: "paste", label: "Paste", accelerator: "Cmd+V" },
+    { id: "paste-move", label: "Move Item Here", accelerator: "Cmd+Alt+V" },
   ],
   [
     { id: "reveal", label: "Reveal in Finder" },

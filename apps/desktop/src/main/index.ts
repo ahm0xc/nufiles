@@ -310,7 +310,9 @@ app.whenReady().then(() => {
   ipcMain.handle(filesChannel.copyPaths, (_event, paths: string[], mode: ClipboardMode) =>
     setClipboard(paths, mode),
   );
-  ipcMain.handle(filesChannel.paste, (_event, directory: string) => pasteInto(directory));
+  ipcMain.handle(filesChannel.paste, (_event, directory: string, move?: boolean) =>
+    pasteInto(directory, move === true),
+  );
   ipcMain.handle(filesChannel.duplicate, (_event, paths: string[]) => duplicateEntries(paths));
   ipcMain.handle(filesChannel.trash, (_event, paths: string[]) =>
     trashEntries(paths, homeDirectory()),

@@ -149,6 +149,28 @@ describe("undo", () => {
     expect(await exists(moved)).toBe(false);
   });
 
+  test("move-paste of a copy moves the item and clears the clipboard", async () => {
+    const sourceDir = await tempDir();
+    const targetDir = await tempDir();
+    const otherDir = await tempDir();
+    const source = join(sourceDir, "a.txt");
+
+    await writeFile(source, "hello");
+    setClipboard([source], "copy");
+
+    const [moved] = await pasteInto(targetDir, true);
+
+    expect(await exists(source)).toBe(false);
+    expect(await exists(moved)).toBe(true);
+    // The move consumed the clipboard, so a second paste has nothing to do.
+    expect(await pasteInto(otherDir)).toEqual([]);
+
+    await undoLast();
+
+    expect(await exists(source)).toBe(true);
+    expect(await exists(moved)).toBe(false);
+  });
+
   test("New Folder undone removes the empty folder", async () => {
     const dir = await tempDir();
     const folder = await createFolder(dir);

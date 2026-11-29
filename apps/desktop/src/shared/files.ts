@@ -122,7 +122,7 @@ export type UndoResult =
   | { undone: false; reason: "empty" }
   | { undone: false; reason: "failed"; message: string };
 
-export type FileShortcut = "copy" | "cut" | "paste" | "undo";
+export type FileShortcut = "copy" | "cut" | "paste" | "paste-move" | "undo";
 
 /** Arrow-key moves sent from the Quick Look window back to the file list. */
 export type QuickLookDirection = "up" | "down";
@@ -244,7 +244,11 @@ export interface FilesApi {
   reveal(paths: string[]): Promise<void>;
   openTerminal(path: string): Promise<void>;
   copyPaths(paths: string[], mode: ClipboardMode): Promise<void>;
-  paste(directory: string): Promise<string[]>;
+  /**
+   * Pastes the clipboard into `directory`. With `move`, copied items are moved
+   * instead (`⌘⌥V`), matching Finder's "Move Item Here".
+   */
+  paste(directory: string, move?: boolean): Promise<string[]>;
   duplicate(paths: string[]): Promise<string[]>;
   trash(paths: string[]): Promise<void>;
   /** Reverses the most recent file action, such as a rename, paste or Move to Trash. */

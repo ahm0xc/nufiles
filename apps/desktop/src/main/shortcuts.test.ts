@@ -39,11 +39,24 @@ describe("fileShortcutFor", () => {
     expect(fileShortcutFor(input({ key: "z" }), "darwin")).toBe("undo");
   });
 
+  test("maps ⌘⌥V to a move-paste, but no other key with option", () => {
+    expect(fileShortcutFor(input({ key: "v", alt: true }), "darwin")).toBe("paste-move");
+    // macOS reports ⌥V as "√"; the physical key still has to identify it.
+    expect(fileShortcutFor(input({ key: "√", code: "KeyV", alt: true }), "darwin")).toBe(
+      "paste-move",
+    );
+    expect(fileShortcutFor(input({ key: "c", alt: true }), "darwin")).toBeNull();
+    expect(fileShortcutFor(input({ key: "x", alt: true }), "darwin")).toBeNull();
+    expect(fileShortcutFor(input({ key: "z", alt: true }), "darwin")).toBeNull();
+    expect(fileShortcutFor(input({ key: "ç", code: "KeyC", alt: true }), "darwin")).toBeNull();
+  });
+
   test("ignores the shortcut with extra modifiers", () => {
     expect(fileShortcutFor(input({ shift: true }), "darwin")).toBeNull();
     expect(fileShortcutFor(input({ alt: true }), "darwin")).toBeNull();
     expect(fileShortcutFor(input({ control: true }), "darwin")).toBeNull();
     expect(fileShortcutFor(input({ key: "z", shift: true }), "darwin")).toBeNull();
+    expect(fileShortcutFor(input({ key: "v", alt: true, shift: true }), "darwin")).toBeNull();
   });
 
   test("ignores keys without the command modifier, key up and auto repeat", () => {
