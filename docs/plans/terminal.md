@@ -1,6 +1,6 @@
 # Terminal
 
-Implemented 2026-11-29 as four commits on `main`, plus this record. Each unit ended green on
+Implemented 2026-11-29 as five commits on `main`, plus this record. Each unit ended green on
 `bun run check-types && bun run lint && bun run fmt:check && bun test` (181 tests).
 
 | Commit    | Change                                                   |
@@ -9,6 +9,7 @@ Implemented 2026-11-29 as four commits on `main`, plus this record. Each unit en
 | `db56520` | Make the file list and the terminal one draggable split  |
 | `45fa8be` | Render Nerd Font icons in the terminal                   |
 | `8dfbd78` | Keep the terminal panel's state in step with the split   |
+| `18d846f` | Start the terminal closed without spawning a shell       |
 
 ## What changes
 
@@ -86,6 +87,12 @@ off while a separator is being dragged, so the divider still tracks the pointer 
 divider itself claims 6px of layout with a 1px line drawn through the middle: a hairline is
 awkward to grab, and a one-pixel target loses half its area to the status footer. It stays
 grabbable while the terminal is closed, which is how a drag brings the panel back.
+
+The panel's default size is measured before the terminal is closed. An earlier cut collapsed the
+panel on mount, before the library had reported that default; one launch then restored the
+minimum instead of 280px, and another started a shell while the panel was still hidden. The
+initial collapse now waits for the first size report, with the panel's own transitions off for
+that one step so nothing flashes.
 
 ## Why the terminal bundles an icon font
 
