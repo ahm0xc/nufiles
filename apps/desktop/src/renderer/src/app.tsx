@@ -344,25 +344,38 @@ function App(): React.JSX.Element {
 
   const closeSearch = useCallback((): void => setSearchOpen(false), []);
 
-  const toggleTerminal = useCallback((): void => setTerminalOpen((current) => !current), []);
+  // The split is the source of truth for whether the terminal is showing: a
+  // drag, an arrow key on the divider and ⌘J all end up in `onResize`, and
+  // the app only mirrors the result. Nothing else writes this state.
+  const setTerminalVisible = useCallback((visible: boolean): void => {
+    setTerminalOpen((current) => (current === visible ? current : visible));
+  }, []);
 
-  // The panel is collapsed and expanded through the library's own handle, so a
-  // drag keeps working and ⌘J restores the height the user last chose.
-  useEffect(() => {
+  const terminalMeasured = useRef(false);
+
+  const closeTerminal = useCallback((): void => {
+    terminalPanel.current?.collapse();
+  }, [terminalPanel]);
+
+  const toggleTerminal = useCallback((): void => {
     const panel = terminalPanel.current;
 
     if (panel === null) {
       return;
     }
 
-    if (terminalOpen && panel.isCollapsed()) {
+    if (panel.isCollapsed()) {
       panel.expand();
-    }
-
-    if (!terminalOpen && !panel.isCollapsed()) {
+    } else {
       panel.collapse();
     }
-  }, [terminalOpen, terminalPanel]);
+  }, [terminalPanel]);
+
+  // The panel opens at its default size, but the terminal starts closed.
+  useEffect(() => {
+    terminalPanel.current?.collapse();
+    terminalMeasured.current = true;
+  }, [terminalPanel]);
 
   const chooseSearchHit = useCallback(
     (hit: SearchHit, openWithApp: boolean): void => {
@@ -669,13 +682,6 @@ function App(): React.JSX.Element {
       moveSelection(direction === "down" ? 1 : -1, false);
     });
   }, [moveSelection, clearTypeAhead]);
-
-  // Closing the panel hands the keyboard back to the list.
-  useEffect(() => {
-    if (!terminalOpen) {
-      activeRowRef.current?.focus();
-    }
-  }, [terminalOpen]);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent): void {
@@ -1394,11 +1400,9 @@ function App(): React.JSX.Element {
 
             <ResizableHandle
               withHandle
-              className={
-                terminalOpen
-                  ? "after:h-2 transition-opacity duration-150 ease-out-quart"
-                  : "pointer-events-none opacity-0"
-              }
+              className={`after:h-2 transition-opacity duration-150 ease-out-quart ${
+                terminalOpen ? "" : "opacity-0 hover:opacity-100"
+              }`}
               onPointerDown={() => setTerminalDragging(true)}
               onPointerUp={() => setTerminalDragging(false)}
               onPointerCancel={() => setTerminalDragging(false)}
@@ -1415,23 +1419,19 @@ function App(): React.JSX.Element {
               className="min-h-0"
               style={{ overflow: "hidden" }}
               onResize={(size) => {
-                // Only a drag moves the panel on its own; ⌘J goes through the
-                // effect above, and the library also reports sizes on re-render.
-                if (!terminalDragging) {
+                // Sizes reported before the initial collapse are the panel's
+                // default, not a terminal the user asked for.
+                if (!terminalMeasured.current) {
                   return;
                 }
 
-                const open = size.inPixels > 1;
-
-                if (open !== terminalOpen) {
-                  setTerminalOpen(open);
-                }
+                setTerminalVisible(size.inPixels > 1);
               }}
             >
               <TerminalPanel
                 open={terminalOpen}
                 folder={barPath === "" ? (home ?? "/") : barPath}
-                onClose={toggleTerminal}
+                onClose={closeTerminal}
                 onFocusedChange={setTerminalFocused}
               />
             </ResizablePanel>

@@ -270,6 +270,39 @@ async function runFlow(): Promise<void> {
     `terminal ${terminalBefore}->${terminalAfter}, files ${filesBefore}->${filesAfter}`,
   );
 
+  // The divider is focusable and the library moves it with the arrow keys, so a
+  // keyboard resize must close the terminal exactly like ⌘J does.
+  await evaluate(`document.querySelector('[data-slot="resizable-handle"]').focus()`);
+
+  for (let step = 0; step < 24; step += 1) {
+    await call("Input.dispatchKeyEvent", {
+      type: "rawKeyDown",
+      key: "ArrowDown",
+      code: "ArrowDown",
+      windowsVirtualKeyCode: 40,
+      nativeVirtualKeyCode: 40,
+    });
+    await call("Input.dispatchKeyEvent", {
+      type: "keyUp",
+      key: "ArrowDown",
+      code: "ArrowDown",
+      windowsVirtualKeyCode: 40,
+      nativeVirtualKeyCode: 40,
+    });
+    await sleep(25);
+  }
+
+  await waitFor(async () => (await panelHeight()) === 0, "the divider to close the panel");
+  const handleState = await evaluate<string>(`(() => {
+    const handle = document.querySelector('[data-slot="resizable-handle"]');
+    return handle.className.includes("opacity-0") ? "closed" : "open";
+  })()`);
+  check("an arrow key can close the terminal", handleState === "closed", handleState);
+
+  await commandJ(4);
+  await waitFor(async () => (await panelHeight()) > 100, "one ⌘J to reopen the panel");
+  check("one ⌘J reopens after a keyboard close", true);
+
   await waitFor(async () => (await screenText()).length > 0, "the shell's prompt");
 
   const marker = `probe-${Date.now()}`;
@@ -320,8 +353,41 @@ async function runFlow(): Promise<void> {
   await waitFor(async () => (await panelHeight()) === 0, "panel to close");
   check("⌘J closes the panel", true);
 
-  await commandJ(4);
-  await waitFor(async () => (await panelHeight()) > 100, "panel to reopen");
+  // A closed divider is still grabbable, so dragging it up brings the terminal back.
+  const closedHandle = await evaluate<{ x: number; y: number }>(`(() => {
+    const rect = document.querySelector('[data-slot="resizable-handle"]').getBoundingClientRect();
+    return { x: Math.round(rect.left + rect.width / 2), y: Math.round(rect.top + rect.height / 2) };
+  })()`);
+
+  await call("Input.dispatchMouseEvent", {
+    type: "mousePressed",
+    x: closedHandle.x,
+    y: closedHandle.y,
+    button: "left",
+    buttons: 1,
+    clickCount: 1,
+  });
+  for (let step = 1; step <= 4; step += 1) {
+    await call("Input.dispatchMouseEvent", {
+      type: "mouseMoved",
+      x: closedHandle.x,
+      y: closedHandle.y - step * 45,
+      button: "left",
+      buttons: 1,
+    });
+    await sleep(25);
+  }
+  await call("Input.dispatchMouseEvent", {
+    type: "mouseReleased",
+    x: closedHandle.x,
+    y: closedHandle.y - 180,
+    button: "left",
+    buttons: 0,
+    clickCount: 1,
+  });
+  await waitFor(async () => (await panelHeight()) > 100, "the divider to reopen the panel");
+  check("dragging the closed divider reopens the terminal", true);
+
   const kept = await screenText();
   check(
     "reopening keeps the shell's scrollback",
@@ -334,6 +400,8 @@ async function runFlow(): Promise<void> {
   const frontmost = await activate();
 
   if (frontmost) {
+    // A divider drag leaves focus on the separator, as a splitter should.
+    await evaluate(`document.querySelector(".xterm-helper-textarea")?.focus()`);
     spawnSync("pbcopy", { input: `echo PASTED_${marker}` });
     await execFileAsync("osascript", [
       "-e",

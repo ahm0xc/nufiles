@@ -24,6 +24,26 @@
   transition: none;
 }
 
+/* A 1px line is awkward to grab, and half of its hit area lands under the
+   status footer. The divider keeps the thin look but claims 6px of layout. */
+[data-slot="resizable-panel-group"]
+  > [data-slot="resizable-handle"][aria-orientation="horizontal"] {
+  height: 6px;
+  background-color: transparent;
+}
+
+[data-slot="resizable-panel-group"]
+  > [data-slot="resizable-handle"][aria-orientation="horizontal"]::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: 0;
+  left: 0;
+  height: 1px;
+  background-color: var(--border);
+  transform: translateY(-50%);
+}
+
 @theme {
   --font-sans: "SF Pro Text", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
