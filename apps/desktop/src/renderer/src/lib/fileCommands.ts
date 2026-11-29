@@ -30,7 +30,10 @@ export const entryCommandGroups: FileCommandDefinition[][] = [
     { id: "cut", label: "Cut", accelerator: "Cmd+X" },
     { id: "copy", label: "Copy", accelerator: "Cmd+C" },
     { id: "duplicate", label: "Duplicate" },
-    { id: "rename", label: "Rename", accelerator: "Enter" },
+    // No accelerator: a native menu treats every accelerator as a key
+    // equivalent while it is open, so "Enter" here would fire Rename instead
+    // of choosing the highlighted item. Enter already renames in the list.
+    { id: "rename", label: "Rename" },
   ],
   [{ id: "copy-path", label: "Copy Path" }],
   [{ id: "trash", label: "Move to Trash", accelerator: "Cmd+Backspace" }],
