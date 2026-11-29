@@ -1,6 +1,6 @@
 # Terminal
 
-Implemented 2026-11-29 as three commits on `main`, plus this record. Each unit ended green on
+Implemented 2026-11-29 as four commits on `main`, plus this record. Each unit ended green on
 `bun run check-types && bun run lint && bun run fmt:check && bun test` (181 tests).
 
 | Commit    | Change                                                   |
@@ -8,13 +8,16 @@ Implemented 2026-11-29 as three commits on `main`, plus this record. Each unit e
 | `ebeb1d1` | Run a shell in a panel at the bottom of the window on ⌘J |
 | `db56520` | Make the file list and the terminal one draggable split  |
 | `45fa8be` | Render Nerd Font icons in the terminal                   |
+| `8dfbd78` | Keep the terminal panel's state in step with the split   |
 
 ## What changes
 
 ⌘J opens a shell in a panel at the bottom of the window, started in the folder the path bar is
 showing. The file list and the terminal are one vertical split: dragging the divider resizes
-both panes, and the terminal closes with ⌘J again or the close button. The panel remembers the
-height it was dragged to, so reopening restores that height instead of a fixed default.
+both panes, and the terminal closes with ⌘J again, the close button, or by dragging the divider
+shut. Dragging the divider back up reopens it. Closing with ⌘J remembers the height the panel
+had; a divider dragged to zero reopens at the minimum, since that is the size the drag left
+behind.
 
 The shell is a real login shell on a real pty, so vim, tmux, colours, progress bars and
 interactive prompts work. ⌘C and ⌘V reach the terminal while it has focus instead of copying
@@ -31,10 +34,9 @@ vim needs it.
 - **The panel opens where the folder bar points.** The cwd is accepted only when it is an
   absolute path to an existing directory; anything else falls back to home, checked in main
   where the path crosses the boundary.
-- **The split owns the sizes, the app owns the state.** `react-resizable-panels` measures and
-  lays out both panes; the app only reacts to a drag (so a pane dragged shut closes the
-  terminal) and drives open and close through the panel's own handle. Nothing fights over the
-  same height.
+- **The split owns whether the terminal is showing.** A drag, an arrow key on the divider and
+  ⌘J all move the panel; the app mirrors the panel's resize events into one boolean and never
+  writes the panel's height itself, so the two cannot disagree.
 - **Closing hides the shell, it does not kill it.** Reopening in the same folder keeps the
   scrollback and whatever is running, at the last height. Reopening in a different folder
   starts a fresh shell there, so the panel never claims a working directory the shell is not
@@ -75,12 +77,15 @@ held a second copy of the height in React state, next to the one the DOM already
 `shadcn add resizable` gives a `Group`/`Panel`/`Separator` wrapper around
 `react-resizable-panels` 4. The split now owns both sizes, the terminal sits in normal flow
 inside its panel, drags are 1:1 with the pointer, arrow keys move a focused divider, and the
-panel remembers the height it was dragged to before collapsing. The app keeps one boolean and
-one rule: a drag that reaches zero closes the terminal, ⌘J collapses or expands it.
+panel remembers the height it was dragged to before collapsing. The app keeps one boolean, mirrored from the
+panel's resize events, so a drag that reaches zero, an arrow key that collapses the divider and
+⌘J all close the terminal the same way, and ⌘J always reopens it in one press.
 
-Panels transition `flex-grow` for 160ms when ⌘J changes the split, and the transition is
-switched off while a separator is being dragged, so the divider still tracks the pointer
-exactly.
+Panels transition `flex-grow` for 160ms when the split changes, and the transition is switched
+off while a separator is being dragged, so the divider still tracks the pointer exactly. The
+divider itself claims 6px of layout with a 1px line drawn through the middle: a hairline is
+awkward to grab, and a one-pixel target loses half its area to the status footer. It stays
+grabbable while the terminal is closed, which is how a drag brings the panel back.
 
 ## Why the terminal bundles an icon font
 
@@ -115,6 +120,9 @@ check reads what the window drew, not what the IPC answered. Run the app with
 | the terminal fills the panel (18 rows)                     | pass   |
 | header names the browsed folder                            | pass   |
 | dragging the separator resizes both panes                  | pass   |
+| an arrow key on the divider closes the terminal            | pass   |
+| one ⌘J reopens after a keyboard close                      | pass   |
+| dragging the closed divider reopens the terminal           | pass   |
 | `eza` icons render instead of boxes                        | pass   |
 | the shell starts in the browsed folder                     | pass   |
 | the pty sees `TERM=xterm-256color`, `TERM_PROGRAM=NuFiles` | pass   |
@@ -128,7 +136,7 @@ check reads what the window drew, not what the IPC answered. Run the app with
 | no console errors                                          | pass   |
 
 Run against each layout: the first build failed on the one-row terminal, the rebuilt split
-passes all fifteen checks. Closing was sampled by hand at 45ms and 105ms and landed at 120px
+passes all eighteen checks. Closing was sampled by hand at 45ms and 105ms and landed at 120px
 and 5px on the way from 280px to 0, so the open and close animation is real and not a snap.
 ⌘C was checked by hand: a mouse drag over a line, a real ⌘C through System Events, and
 `pbpaste` returned the selected text.

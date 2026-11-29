@@ -252,7 +252,7 @@ kept in its original form except for WOFF2 compression. It is used only as a fon
 the integrated terminal, so glyphs printed by tools such as `eza`, `lsd` and `starship` render
 without the user installing a patched font. The font merges several upstream icon sets, each
 under its own license; the release README lists them:
-https://github.com/ryanoasis/nerd-fonts/blob/v3.5.1/bin/scripts/lib/i_all.sh
+https://github.com/ryanoasis/nerd-fonts/blob/v3.5.1/readme.md
 
 ```text
 The MIT License (MIT)
