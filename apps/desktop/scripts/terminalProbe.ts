@@ -279,6 +279,8 @@ async function runFlow(): Promise<void> {
   await evaluate(`document.querySelector('[data-slot="resizable-handle"]').focus()`);
 
   for (let step = 0; step < 24; step += 1) {
+    // A pending focus move for the shell must not take the arrows away.
+    await evaluate(`document.querySelector('[data-slot="resizable-handle"]').focus()`);
     await call("Input.dispatchKeyEvent", {
       type: "rawKeyDown",
       key: "ArrowDown",
@@ -297,10 +299,19 @@ async function runFlow(): Promise<void> {
   }
 
   await waitFor(async () => (await panelHeight()) === 0, "the divider to close the panel");
-  const handleState = await evaluate<string>(`(() => {
-    const handle = document.querySelector('[data-slot="resizable-handle"]');
-    return handle.className.includes("opacity-0") ? "closed" : "open";
-  })()`);
+
+  // The panel moves first; the app mirrors it on the next render.
+  const handleState = await waitFor(
+    async () =>
+      (await evaluate<string>(`(() => {
+        const handle = document.querySelector('[data-slot="resizable-handle"]');
+        return handle.className.includes("opacity-0") ? "closed" : "open";
+      })()`)) === "closed",
+    "the app to notice the closed panel",
+    20,
+  )
+    .then(() => "closed")
+    .catch(() => "open");
   check("an arrow key can close the terminal", handleState === "closed", handleState);
 
   await commandJ(4);

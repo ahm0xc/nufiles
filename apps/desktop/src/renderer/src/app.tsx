@@ -351,11 +351,30 @@ function App(): React.JSX.Element {
     setTerminalOpen((current) => (current === visible ? current : visible));
   }, []);
 
-  const terminalMeasured = useRef(false);
+  // The panel starts open at its default size while the terminal starts closed.
+  // This tracks that first measurement so the initial collapse can happen after
+  // the default is known, and no shell is started by the panel settling.
+  const terminalInit = useRef<"measuring" | "collapsing" | "ready">("measuring");
+  const [terminalReady, setTerminalReady] = useState(false);
+
+  const markTerminalReady = useCallback((): void => {
+    if (terminalInit.current !== "ready") {
+      terminalInit.current = "ready";
+      setTerminalReady(true);
+    }
+  }, []);
 
   const closeTerminal = useCallback((): void => {
-    terminalPanel.current?.collapse();
-  }, [terminalPanel]);
+    const panel = terminalPanel.current;
+
+    if (panel === null) {
+      return;
+    }
+
+    markTerminalReady();
+    panel.collapse();
+    setTerminalVisible(false);
+  }, [markTerminalReady, setTerminalVisible, terminalPanel]);
 
   const toggleTerminal = useCallback((): void => {
     const panel = terminalPanel.current;
@@ -364,18 +383,16 @@ function App(): React.JSX.Element {
       return;
     }
 
+    markTerminalReady();
+
     if (panel.isCollapsed()) {
       panel.expand();
+      setTerminalVisible(true);
     } else {
       panel.collapse();
+      setTerminalVisible(false);
     }
-  }, [terminalPanel]);
-
-  // The panel opens at its default size, but the terminal starts closed.
-  useEffect(() => {
-    terminalPanel.current?.collapse();
-    terminalMeasured.current = true;
-  }, [terminalPanel]);
+  }, [markTerminalReady, setTerminalVisible, terminalPanel]);
 
   const chooseSearchHit = useCallback(
     (hit: SearchHit, openWithApp: boolean): void => {
@@ -1357,6 +1374,7 @@ function App(): React.JSX.Element {
             orientation="vertical"
             className="min-h-0 flex-1"
             data-dragging={terminalDragging ? "" : undefined}
+            data-initializing={terminalReady ? undefined : ""}
           >
             <ResizablePanel id="files" minSize={200} className="min-h-0">
               <div className="flex h-full min-h-0 flex-col">
@@ -1419,9 +1437,27 @@ function App(): React.JSX.Element {
               className="min-h-0"
               style={{ overflow: "hidden" }}
               onResize={(size) => {
-                // Sizes reported before the initial collapse are the panel's
-                // default, not a terminal the user asked for.
-                if (!terminalMeasured.current) {
+                const phase = terminalInit.current;
+
+                if (phase === "measuring") {
+                  if (size.inPixels > 1) {
+                    // The default size is measured, so closing now leaves it as
+                    // the size ⌘J restores later.
+                    terminalInit.current = "collapsing";
+                    terminalPanel.current?.collapse();
+                  } else {
+                    markTerminalReady();
+                  }
+
+                  return;
+                }
+
+                if (phase === "collapsing") {
+                  // Ignore the sizes reported while the initial collapse runs.
+                  if (size.inPixels <= 1) {
+                    markTerminalReady();
+                  }
+
                   return;
                 }
 

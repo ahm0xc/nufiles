@@ -20,7 +20,8 @@
   transition: flex-grow 160ms var(--ease-out-quart);
 }
 
-[data-slot="resizable-panel-group"][data-dragging] > [data-slot="resizable-panel"] {
+[data-slot="resizable-panel-group"][data-dragging] > [data-slot="resizable-panel"],
+[data-slot="resizable-panel-group"][data-initializing] > [data-slot="resizable-panel"] {
   transition: none;
 }
 
