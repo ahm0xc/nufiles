@@ -3,6 +3,7 @@ import type { Dirent } from "node:fs";
 import { homedir, userInfo } from "node:os";
 import { basename, dirname, join } from "node:path";
 import type { ClipboardMode, DirectoryListing, FileEntry, ListResult } from "../shared/files";
+import { isHiddenName } from "../shared/files";
 import { sortEntries } from "../shared/sorting";
 import { entryFromDirent } from "./entries";
 import { exists, movePath } from "./fsOps";
@@ -41,9 +42,10 @@ async function describeEntries(
   return described;
 }
 
-export async function readDirectory(path: string): Promise<DirectoryListing> {
+/** Dotfiles are hidden unless the list was asked to show them. */
+export async function readDirectory(path: string, showHidden = false): Promise<DirectoryListing> {
   const dirents = await fs.readdir(path, { withFileTypes: true });
-  const visible = dirents.filter((dirent) => !dirent.name.startsWith("."));
+  const visible = showHidden ? dirents : dirents.filter((dirent) => !isHiddenName(dirent.name));
   // The stored order is read alongside the entries so a refresh comes back
   // sorted the way the folder was left.
   const [described, order] = await Promise.all([
@@ -55,9 +57,9 @@ export async function readDirectory(path: string): Promise<DirectoryListing> {
   return { path, sort: order, entries: sortEntries(entries, order) };
 }
 
-export async function listDirectory(path: string): Promise<ListResult> {
+export async function listDirectory(path: string, showHidden = false): Promise<ListResult> {
   try {
-    return { ok: true, listing: await readDirectory(path) };
+    return { ok: true, listing: await readDirectory(path, showHidden) };
   } catch (error) {
     const code = error instanceof Error ? (error as NodeJS.ErrnoException).code : undefined;
 

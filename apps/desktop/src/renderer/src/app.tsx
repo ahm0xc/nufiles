@@ -152,6 +152,9 @@ function App(): React.JSX.Element {
   const [favorites, setFavorites] = useState<Favorite[]>([]);
   const [locations, setLocations] = useState<LocationEntry[]>([]);
   const [columns, setColumns] = useState<Columns>(defaultColumns);
+  // Dotfiles stay out of the list unless the user asks for them, and the
+  // setting survives navigation. A ref keeps `load` from changing identity.
+  const showHiddenRef = useRef(false);
   const [cutPaths, setCutPaths] = useState<string[]>([]);
   const [quickLookOpen, setQuickLookOpen] = useState(false);
   const [goToPathOpen, setGoToPathOpen] = useState(false);
@@ -187,12 +190,12 @@ function App(): React.JSX.Element {
       setNotice(null);
       dispatch({ type: "load", path });
       // Watch before reading so changes made while the listing is read are caught.
-      void window.api.files.watch(path).catch(() => undefined);
+      void window.api.files.watch(path, showHiddenRef.current).catch(() => undefined);
 
       let result: ListResult;
 
       try {
-        result = await window.api.files.list(path);
+        result = await window.api.files.list(path, showHiddenRef.current);
       } catch (error) {
         if (request !== requestRef.current) {
           return;
@@ -273,6 +276,17 @@ function App(): React.JSX.Element {
     },
     [state, load],
   );
+
+  const toggleHiddenFiles = useCallback((): void => {
+    showHiddenRef.current = !showHiddenRef.current;
+
+    // Reload in place so the toggle takes effect without leaving the folder.
+    if (state.phase === "browsing") {
+      void load(state.listing.path, state.selection.activePath);
+    } else if (state.phase === "renaming") {
+      void load(state.listing.path, state.entry.path);
+    }
+  }, [state, load]);
 
   const goUp = useCallback((): void => {
     if (state.phase === "browsing") {
@@ -1291,6 +1305,22 @@ function App(): React.JSX.Element {
         !event.ctrlKey &&
         !event.altKey &&
         event.shiftKey &&
+        event.code === "Period"
+      ) {
+        if (!showPermissionDialog) {
+          event.preventDefault();
+          clearTypeAhead();
+          toggleHiddenFiles();
+        }
+
+        return;
+      }
+
+      if (
+        event.metaKey &&
+        !event.ctrlKey &&
+        !event.altKey &&
+        event.shiftKey &&
         event.key.toLowerCase() === "g"
       ) {
         if (!showPermissionDialog) {
@@ -1351,6 +1381,7 @@ function App(): React.JSX.Element {
     searchOpen,
     shortcutsOpen,
     clearTypeAhead,
+    toggleHiddenFiles,
   ]);
 
   const renaming = state.phase === "renaming" ? { entry: state.entry, draft: state.draft } : null;

@@ -14,7 +14,7 @@ import type { TerminalApi, TerminalData, TerminalExit } from "../shared/terminal
 
 const files: FilesApi = {
   home: () => ipcRenderer.invoke(filesChannel.home),
-  list: (path) => ipcRenderer.invoke(filesChannel.list, path),
+  list: (path, showHidden) => ipcRenderer.invoke(filesChannel.list, path, showHidden),
   setSortOrder: (path, order) => ipcRenderer.invoke(filesChannel.setSortOrder, path, order),
   columns: () => ipcRenderer.invoke(filesChannel.columns),
   setColumns: (columns) => ipcRenderer.invoke(filesChannel.setColumns, columns),
@@ -92,7 +92,7 @@ const files: FilesApi = {
   // `send` rather than `invoke`: the native drag has to start while the
   // renderer's drag gesture is still live.
   startDrag: (payload) => ipcRenderer.send(filesChannel.startDrag, payload),
-  watch: (path) => ipcRenderer.invoke(filesChannel.watch, path),
+  watch: (path, showHidden) => ipcRenderer.invoke(filesChannel.watch, path, showHidden),
   onChanged: (listener) => {
     const handler = (_event: Electron.IpcRendererEvent, result: ListResult): void =>
       listener(result);

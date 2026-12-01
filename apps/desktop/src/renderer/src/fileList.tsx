@@ -2,7 +2,7 @@
 import { useEffect, useRef } from "react";
 import type { RefObject } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
-import { kindLabel } from "../../shared/files";
+import { isHiddenName, kindLabel } from "../../shared/files";
 import type { DirectoryListing, FileEntry } from "../../shared/files";
 import type { ColumnKey, Columns } from "../../shared/columns";
 import type { SortKey, SortOrder } from "../../shared/sorting";
@@ -264,6 +264,8 @@ function FileRow({
   const { url: thumbnailUrl, targetRef } = useThumbnail(entry, 28);
   const selectionPaths = selectionEntries.map((selectionEntry) => selectionEntry.path);
   const inSelection = selectionPaths.includes(entry.path);
+  // A dimmed row is one the list would normally keep out of sight.
+  const dimmed = (cut || isHiddenName(entry.name)) && !renaming;
 
   return (
     <div
@@ -315,7 +317,7 @@ function FileRow({
             icon: dragImageDataUrl(entry, thumbnailUrl),
           });
         }}
-        className={`${rowGrid} h-9 cursor-default text-[13px] ${surface} ${cut && !renaming ? "opacity-60" : ""}`}
+        className={`${rowGrid} h-9 cursor-default text-[13px] ${surface} ${dimmed ? "opacity-60" : ""}`}
         style={{ gridTemplateColumns: gridTemplate(visibleColumns(columns)) }}
       >
         <div className="flex min-w-0 items-center gap-2">

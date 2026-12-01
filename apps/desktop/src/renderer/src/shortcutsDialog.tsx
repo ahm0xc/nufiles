@@ -44,6 +44,7 @@ const groups: ShortcutGroup[] = [
     title: "View",
     shortcuts: [
       { keys: ["⌘S"], label: "Toggle sidebar" },
+      { keys: ["⌘⇧."], label: "Show hidden files" },
       { keys: ["⌘J"], label: "Toggle terminal" },
       { keys: ["⌘/"], label: "Keyboard shortcuts" },
       { keys: ["esc"], label: "Close a dialog" },

@@ -247,7 +247,9 @@ app.whenReady().then(() => {
       ? process.env["NUFILES_START_PATH"]
       : homeDirectory(),
   );
-  ipcMain.handle(filesChannel.list, (event, path: string) => readListing(event.sender.id, path));
+  ipcMain.handle(filesChannel.list, (event, path: string, showHidden?: boolean) =>
+    readListing(event.sender.id, path, showHidden === true),
+  );
   ipcMain.handle(filesChannel.setSortOrder, (_event, path: string, order: SortOrder) =>
     setSortOrder(path, order),
   );
@@ -335,13 +337,13 @@ app.whenReady().then(() => {
       icon: dragImageOf(payload.icon),
     });
   });
-  ipcMain.handle(filesChannel.watch, (event, path: string | null) => {
+  ipcMain.handle(filesChannel.watch, (event, path: string | null, showHidden?: boolean) => {
     if (path === null) {
       unwatchDirectory(event.sender);
       return;
     }
 
-    watchDirectory(event.sender, path);
+    watchDirectory(event.sender, path, showHidden === true);
   });
   ipcMain.handle(filesChannel.fileShortcutScope, (event, active: boolean) =>
     setFileShortcutScope(event.sender, active),

@@ -11,6 +11,7 @@ const retryLimit = 5;
 
 interface WatchedDirectory {
   path: string;
+  showHidden: boolean;
   watcher: FSWatcher | null;
   sender: WebContents;
   timer: ReturnType<typeof setTimeout> | null;
@@ -52,9 +53,9 @@ function isIgnored(filename: string): boolean {
  * operation can never be pushed after the `files:list` result that read it
  * again afterwards.
  */
-export function readListing(id: number, path: string): Promise<ListResult> {
+export function readListing(id: number, path: string, showHidden = false): Promise<ListResult> {
   const previous = pending.get(id) ?? Promise.resolve();
-  const next = previous.then(() => listDirectory(path));
+  const next = previous.then(() => listDirectory(path, showHidden));
 
   pending.set(
     id,
@@ -73,7 +74,7 @@ async function refresh(id: number, entry: WatchedDirectory): Promise<void> {
   entry.refreshing = true;
 
   try {
-    const result = await readListing(id, entry.path);
+    const result = await readListing(id, entry.path, entry.showHidden);
 
     // The renderer moved on (or the window closed) while we were reading.
     if (watched.get(id) !== entry || entry.sender.isDestroyed()) {
@@ -158,11 +159,12 @@ export function unwatchDirectory(sender: WebContents): void {
   close(sender.id);
 }
 
-export function watchDirectory(sender: WebContents, path: string): void {
+export function watchDirectory(sender: WebContents, path: string, showHidden = false): void {
   close(sender.id);
 
   const entry: WatchedDirectory = {
     path,
+    showHidden,
     watcher: null,
     sender,
     timer: null,

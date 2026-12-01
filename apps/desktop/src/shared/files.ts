@@ -12,6 +12,11 @@ export function isAppBundleName(name: string): boolean {
   return name.toLowerCase().endsWith(".app");
 }
 
+/** Dot-prefixed names are hidden files and folders. */
+export function isHiddenName(name: string): boolean {
+  return name.startsWith(".");
+}
+
 export interface FileEntry {
   name: string;
   path: string;
@@ -172,7 +177,7 @@ export interface ContextMenuRequest {
 
 export interface FilesApi {
   home(): Promise<string>;
-  list(path: string): Promise<ListResult>;
+  list(path: string, showHidden?: boolean): Promise<ListResult>;
   /**
    * Remembers `order` for this folder alone, so the next visit opens the same
    * way. Sending the default order forgets the folder instead.
@@ -261,7 +266,7 @@ export interface FilesApi {
    */
   startDrag(payload: DragPayload): void;
   /** Watch `path` for external changes (Finder, terminal, other apps). Pass null to stop. */
-  watch(path: string | null): Promise<void>;
+  watch(path: string | null, showHidden?: boolean): Promise<void>;
   /** Subscribe to fresh listings pushed by the watcher. Returns an unsubscribe function. */
   onChanged(listener: (result: ListResult) => void): () => void;
   /**
