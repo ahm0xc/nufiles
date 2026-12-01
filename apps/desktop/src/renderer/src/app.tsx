@@ -47,6 +47,7 @@ import type { TypeAheadState } from "./lib/typeAhead";
 import { PermissionDialog } from "./permissionDialog";
 import { SearchPalette } from "./searchPalette";
 import { Sidebar } from "./sidebar";
+import { ShortcutsDialog } from "./shortcutsDialog";
 import { TerminalPanel } from "./terminalPanel";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "./components/ui/resizable";
 import { usePanelRef } from "react-resizable-panels";
@@ -92,15 +93,6 @@ function typeAheadCharacter(event: KeyboardEvent): string | null {
   }
 
   return event.key;
-}
-
-function StatusHint({ keycap, label }: { keycap: string; label: string }): React.JSX.Element {
-  return (
-    <span className="hidden shrink-0 items-center gap-1.5 sm:flex">
-      <Keycap>{keycap}</Keycap>
-      <span>{label}</span>
-    </span>
-  );
 }
 
 function LoadingView(): React.JSX.Element {
@@ -164,6 +156,7 @@ function App(): React.JSX.Element {
   const [quickLookOpen, setQuickLookOpen] = useState(false);
   const [goToPathOpen, setGoToPathOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [terminalOpen, setTerminalOpen] = useState(false);
   const [terminalFocused, setTerminalFocused] = useState(false);
   const [terminalDragging, setTerminalDragging] = useState(false);
@@ -343,6 +336,8 @@ function App(): React.JSX.Element {
   const closeGoToPath = useCallback((): void => setGoToPathOpen(false), []);
 
   const closeSearch = useCallback((): void => setSearchOpen(false), []);
+
+  const closeShortcuts = useCallback((): void => setShortcutsOpen(false), []);
 
   // The split is the source of truth for whether the terminal is showing: a
   // drag, an arrow key on the divider and ⌘J all end up in `onResize`, and
@@ -704,7 +699,7 @@ function App(): React.JSX.Element {
     function onKeyDown(event: KeyboardEvent): void {
       // A dialog owns the keyboard while it is up, even if a click moved
       // focus off its input.
-      if (goToPathOpen || searchOpen) {
+      if (goToPathOpen || searchOpen || shortcutsOpen) {
         return;
       }
 
@@ -878,6 +873,7 @@ function App(): React.JSX.Element {
     showPermissionDialog,
     goToPathOpen,
     searchOpen,
+    shortcutsOpen,
     goUp,
     clearTypeAhead,
     quickLookOpen,
@@ -898,7 +894,13 @@ function App(): React.JSX.Element {
         return;
       }
 
-      if (goToPathOpen || searchOpen || showPermissionDialog || state.phase === "renaming") {
+      if (
+        goToPathOpen ||
+        searchOpen ||
+        shortcutsOpen ||
+        showPermissionDialog ||
+        state.phase === "renaming"
+      ) {
         return;
       }
 
@@ -912,7 +914,32 @@ function App(): React.JSX.Element {
     return () => {
       window.removeEventListener("keydown", onToggleTerminal, true);
     };
-  }, [goToPathOpen, searchOpen, showPermissionDialog, state.phase, toggleTerminal]);
+  }, [goToPathOpen, searchOpen, shortcutsOpen, showPermissionDialog, state.phase, toggleTerminal]);
+
+  // Opening the cheatsheet is capture-phase so it works from the terminal too.
+  useEffect(() => {
+    function onToggleShortcuts(event: KeyboardEvent): void {
+      if (
+        !event.metaKey ||
+        event.ctrlKey ||
+        event.altKey ||
+        event.shiftKey ||
+        (event.key !== "/" && event.code !== "Slash")
+      ) {
+        return;
+      }
+
+      event.preventDefault();
+      event.stopPropagation();
+      setShortcutsOpen((open) => !open);
+    }
+
+    window.addEventListener("keydown", onToggleShortcuts, true);
+
+    return () => {
+      window.removeEventListener("keydown", onToggleShortcuts, true);
+    };
+  }, []);
 
   const displayedListing =
     state.phase === "browsing" || state.phase === "renaming"
@@ -1174,7 +1201,11 @@ function App(): React.JSX.Element {
   // The path input needs the native Edit shortcuts while a dialog is open, so
   // the file selection lets go of them for as long as one is up.
   const fileShortcutsActive =
-    state.phase === "browsing" && !showPermissionDialog && !goToPathOpen && !searchOpen;
+    state.phase === "browsing" &&
+    !showPermissionDialog &&
+    !goToPathOpen &&
+    !searchOpen &&
+    !shortcutsOpen;
 
   useEffect(() => {
     void window.api.files
@@ -1188,7 +1219,7 @@ function App(): React.JSX.Element {
 
   useEffect(() => {
     function onShortcut(event: KeyboardEvent): void {
-      if (goToPathOpen || searchOpen || isTextInput(event.target)) {
+      if (goToPathOpen || searchOpen || shortcutsOpen || isTextInput(event.target)) {
         return;
       }
 
@@ -1318,6 +1349,7 @@ function App(): React.JSX.Element {
     showPermissionDialog,
     goToPathOpen,
     searchOpen,
+    shortcutsOpen,
     clearTypeAhead,
   ]);
 
@@ -1335,14 +1367,7 @@ function App(): React.JSX.Element {
 
   const barError = state.phase === "renaming" ? state.error : null;
 
-  const itemCount = displayedListing?.entries.length ?? 0;
-  const selectedCount = displayedSelection.paths.filter((path) => path !== PARENT_ROW_PATH).length;
   const canGoUp = state.phase === "error" && parentPath(state.path) !== state.path;
-  const showStatusDetails =
-    barError === null &&
-    notice === null &&
-    (state.phase === "browsing" || state.phase === "renaming");
-
   return (
     <div className="flex h-full bg-background text-foreground">
       {sidebarVisible ? (
@@ -1485,20 +1510,10 @@ function App(): React.JSX.Element {
               <span dir="ltr">{displayPath(barPath, home)}</span>
             </span>
           )}
-          {showStatusDetails ? (
-            <span className="shrink-0 tabular-nums">
-              {selectedCount > 0
-                ? `${selectedCount} of ${itemCount} selected`
-                : `${itemCount} ${itemCount === 1 ? "item" : "items"}`}
-            </span>
-          ) : null}
-          {showStatusDetails && selectedCount === 1 ? (
-            <StatusHint keycap="Space" label="Preview" />
-          ) : null}
-          {showStatusDetails && selectedCount > 0 ? <StatusHint keycap="⌘↵" label="Menu" /> : null}
-          {showStatusDetails ? <StatusHint keycap="Type" label="to jump" /> : null}
-          {showStatusDetails ? <StatusHint keycap="⌘F" label="Search" /> : null}
-          {showStatusDetails ? <StatusHint keycap="⌘J" label="Terminal" /> : null}
+          <span className="hidden shrink-0 items-center gap-1.5 sm:flex">
+            <Keycap>⌘/</Keycap>
+            <span>Shortcuts</span>
+          </span>
           {state.phase === "loading" ? <span className="shrink-0">Loading…</span> : null}
         </footer>
       </div>
@@ -1542,6 +1557,8 @@ function App(): React.JSX.Element {
           onGo={goToTarget}
         />
       ) : null}
+
+      {shortcutsOpen ? <ShortcutsDialog onClose={closeShortcuts} /> : null}
     </div>
   );
 }
