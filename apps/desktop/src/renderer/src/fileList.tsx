@@ -325,7 +325,7 @@ function FileRow({
             {thumbnailUrl ? (
               <img
                 src={thumbnailUrl}
-                className={`max-h-7 max-w-7 rounded-md object-contain ring-1 ${selected && !renaming ? "ring-white/25" : "ring-border/60"}`}
+                className={`max-h-7 max-w-7 rounded-sm object-contain ring-1 ${selected && !renaming ? "ring-white/25" : "ring-border/60"}`}
                 decoding="async"
                 draggable={false}
                 alt=""
