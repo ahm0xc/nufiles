@@ -5,6 +5,7 @@
 //! - `type:text` to type characters
 //! - `wait:ms` to let background work land
 //! - `snap:name` to save the rendered frame to `$NUFILES_SNAPSHOT_DIR/name.png`
+//! - `print:quicklook` to report whether the Quick Look panel is up
 //! - `quit`
 
 use std::time::Duration;
@@ -35,6 +36,11 @@ pub fn run(cx: &mut App) {
                 cx.background_executor()
                     .timer(Duration::from_millis(ms.parse().unwrap_or(300)))
                     .await;
+                continue;
+            }
+            if step == "print:quicklook" {
+                let open = cx.update(|_| crate::platform::quick_look::is_open());
+                eprintln!("quicklook open={open}");
                 continue;
             }
             if step == "quit" {

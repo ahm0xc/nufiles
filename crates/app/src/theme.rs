@@ -99,7 +99,12 @@ pub fn palette(cx: &App) -> Palette {
 /// Picks the palette for the window's appearance; called at startup and
 /// whenever macOS switches between light and dark.
 pub fn sync(window: &Window, cx: &mut App) {
-    let next = Palette::for_appearance(window.appearance());
+    // NUFILES_APPEARANCE=light|dark pins the palette, for screenshots and tests.
+    let next = match std::env::var("NUFILES_APPEARANCE").as_deref() {
+        Ok("light") => Palette::light(),
+        Ok("dark") => Palette::dark(),
+        _ => Palette::for_appearance(window.appearance()),
+    };
     cx.set_global(next);
 
     let mode = if next.dark {
