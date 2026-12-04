@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { matchesName, scoreName } from "./search";
+import { scoreName } from "./search";
 
 describe("scoreName", () => {
   test("scores the whole name first, then a prefix, then a substring", () => {
@@ -24,13 +24,5 @@ describe("scoreName", () => {
 
   test("matches nothing when the name does not contain the query", () => {
     expect(scoreName("search.ts", "zzz")).toBeNull();
-  });
-});
-
-describe("matchesName", () => {
-  test("is the same answer as scoring, as a yes or no", () => {
-    expect(matchesName("Report.pdf", "port")).toBe(true);
-    expect(matchesName("Report.pdf", "zzz")).toBe(false);
-    expect(matchesName("Report.pdf", "")).toBe(false);
   });
 });

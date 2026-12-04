@@ -1,7 +1,7 @@
 import { promises as fs } from "node:fs";
 import { basename, dirname } from "node:path";
 import type { UndoResult } from "../shared/files";
-import { exists, movePath } from "./fsOps";
+import { exists, movePath, sameItem } from "./fsOps";
 
 /** How many file actions one window can walk back. */
 const undoLimit = 50;
@@ -46,7 +46,8 @@ async function moveBack(current: string, original: string): Promise<void> {
     throw new Error(`"${basename(current)}" is no longer there`);
   }
 
-  if (await exists(original)) {
+  // Undoing a case-only rename finds the old name "taken" by the item itself.
+  if ((await exists(original)) && !(await sameItem(current, original))) {
     throw new Error(`"${basename(original)}" already exists`);
   }
 

@@ -1,5 +1,5 @@
 /* oxlint-disable jsx-a11y/prefer-tag-over-role, jsx-a11y/interactive-supports-focus, jsx-a11y/click-events-have-key-events -- keyboard-driven listbox; focus stays on the document */
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { isHiddenName, kindLabel } from "../../shared/files";
@@ -19,6 +19,7 @@ import {
 import type { FileCommandId, MenuTarget } from "./lib/fileCommands";
 import { formatDate, formatSize, renameSelectionEnd } from "./lib/format";
 import { fileIconUrl, folderIconUrl } from "./lib/fileIcons";
+import { rowHeight, scrollTopToReveal, visibleRange } from "./lib/listWindow";
 import { useThumbnail } from "./lib/thumbnails";
 
 const rowGrid = "grid items-center gap-3 px-4";
@@ -233,7 +234,7 @@ interface FileRowProps {
   selectionEntries: FileEntry[];
   onMenuCommand: (id: FileCommandId, target: MenuTarget) => void;
   onSelect: (path: string, modifiers: SelectModifiers) => void;
-  onOpen: () => void;
+  onOpen: (entry: FileEntry) => void;
   onDraft: (value: string) => void;
   onCommit: (value: string) => void;
   onCancel: () => void;
@@ -262,8 +263,6 @@ function FileRow({
       ? `bg-primary text-primary-foreground ${shapeClasses[shape]}`
       : "rounded-md";
   const { url: thumbnailUrl, targetRef } = useThumbnail(entry, 28);
-  const selectionPaths = selectionEntries.map((selectionEntry) => selectionEntry.path);
-  const inSelection = selectionPaths.includes(entry.path);
   // A dimmed row is one the list would normally keep out of sight.
   const dimmed = (cut || isHiddenName(entry.name)) && !renaming;
 
@@ -299,17 +298,20 @@ function FileRow({
         onClick={(event) =>
           onSelect(entry.path, { shiftKey: event.shiftKey, metaKey: event.metaKey })
         }
-        onDoubleClick={onOpen}
+        onDoubleClick={() => onOpen(entry)}
         onDragStart={(event) => {
           // Cancel the HTML5 drag (it would carry text) and hand the real
           // files to the OS instead, so drops land as files anywhere.
           event.preventDefault();
 
-          if (!inSelection) {
+          if (!selected) {
             onSelect(entry.path, { shiftKey: false, metaKey: false });
           }
 
-          const paths = inSelection ? selectionPaths : [entry.path];
+          // `selectionEntries` are the selected rows, so a selected row drags them all.
+          const paths = selected
+            ? selectionEntries.map((selectionEntry) => selectionEntry.path)
+            : [entry.path];
 
           beginDrag(paths);
           window.api.files.startDrag({
@@ -414,13 +416,94 @@ export function FileList({
   onCommit,
   onCancel,
 }: FileListProps): React.JSX.Element {
-  useEffect(() => {
-    if (selection.activePath === null) {
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const resizeRef = useRef<ResizeObserver | null>(null);
+  // What the list is scrolled to and how tall it is, which decides the rows drawn.
+  const [viewport, setViewport] = useState({ top: 0, height: 0 });
+
+  const measure = useCallback((): void => {
+    const list = listRef.current;
+
+    if (list === null) {
       return;
     }
 
-    activeRowRef.current?.scrollIntoView({ block: "nearest" });
-  }, [selection.activePath, activeRowRef]);
+    const top = list.scrollTop;
+    const height = list.clientHeight;
+
+    setViewport((current) =>
+      current.top === top && current.height === height ? current : { top, height },
+    );
+  }, []);
+
+  const attachList = useCallback(
+    (list: HTMLDivElement | null): void => {
+      resizeRef.current?.disconnect();
+      resizeRef.current = null;
+      listRef.current = list;
+
+      if (list !== null) {
+        // The terminal split and the window both resize the list.
+        resizeRef.current = new ResizeObserver(measure);
+        resizeRef.current.observe(list);
+        measure();
+      }
+    },
+    [measure],
+  );
+
+  const entries = listing.entries;
+  const offset = showParent ? 1 : 0;
+  const rowCount = entries.length + offset;
+  const selectedSet = useMemo(() => new Set(selection.paths), [selection.paths]);
+  const cutSet = useMemo(() => new Set(cutPaths), [cutPaths]);
+  const selectedEntries = useMemo(
+    () => entries.filter((entry) => selectedSet.has(entry.path)),
+    [entries, selectedSet],
+  );
+  const rowIndexes = useMemo(() => {
+    const indexes = new Map<string, number>();
+
+    if (offset === 1) {
+      indexes.set(PARENT_ROW_PATH, 0);
+    }
+
+    for (let index = 0; index < entries.length; index += 1) {
+      indexes.set((entries[index] as FileEntry).path, index + offset);
+    }
+
+    return indexes;
+  }, [entries, offset]);
+
+  const revealedRef = useRef<string | null>(null);
+
+  // Only the rows in view exist, so the active one is brought into view by
+  // position. Layout timing draws its rows in the same frame as the scroll.
+  useLayoutEffect(() => {
+    const active = selection.activePath;
+
+    // Only a move of the active row scrolls: a refresh must not pull the list
+    // back to a row the user scrolled away from.
+    if (active === revealedRef.current) {
+      return;
+    }
+
+    revealedRef.current = active;
+
+    const list = listRef.current;
+    const index = active === null ? undefined : rowIndexes.get(active);
+
+    if (list === null || index === undefined) {
+      return;
+    }
+
+    const top = scrollTopToReveal(index, rowCount, list.scrollTop, list.clientHeight);
+
+    if (top !== list.scrollTop) {
+      list.scrollTop = top;
+      measure();
+    }
+  }, [selection.activePath, rowIndexes, rowCount, measure]);
 
   const empty = listing.entries.length === 0;
 
@@ -464,27 +547,34 @@ export function FileList({
     );
   }
 
-  const parentSelected = selection.paths.includes(PARENT_ROW_PATH);
-  const visiblePaths = showParent
-    ? [PARENT_ROW_PATH, ...listing.entries.map((entry) => entry.path)]
-    : listing.entries.map((entry) => entry.path);
-  const selectedSet = new Set(selection.paths);
-  const cutSet = new Set(cutPaths);
-  const selectedEntries = listing.entries.filter((entry) => selectedSet.has(entry.path));
   const menuEnabled = renaming === null;
+  const pathAt = (index: number): string | undefined =>
+    index < offset ? (index === 0 ? PARENT_ROW_PATH : undefined) : entries[index - offset]?.path;
+  const selectedAt = (index: number): boolean => {
+    const path = pathAt(index);
 
-  const shapeFor = (path: string): SelectionShape => {
-    const index = visiblePaths.indexOf(path);
-    const previous = visiblePaths[index - 1];
-    const next = visiblePaths[index + 1];
-    const before = previous !== undefined && selectedSet.has(previous);
-    const after = next !== undefined && selectedSet.has(next);
+    return path !== undefined && selectedSet.has(path);
+  };
+
+  const shapeFor = (index: number): SelectionShape => {
+    const before = selectedAt(index - 1);
+    const after = selectedAt(index + 1);
 
     if (before && after) return "middle";
     if (before) return "last";
     if (after) return "first";
     return "single";
   };
+
+  const range = visibleRange(viewport.top, viewport.height, rowCount);
+  const drawn = Array.from({ length: range.end - range.start }, (_, step) => range.start + step);
+  // The row being renamed stays mounted when scrolled away, so its field keeps
+  // its focus and its draft.
+  const renamingIndex = renaming === null ? undefined : rowIndexes.get(renaming.entry.path);
+
+  if (renamingIndex !== undefined && (renamingIndex < range.start || renamingIndex >= range.end)) {
+    drawn.push(renamingIndex);
+  }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" onContextMenu={backgroundContextMenu}>
@@ -495,40 +585,53 @@ export function FileList({
         onToggleColumn={onToggleColumn}
       />
       <div
+        ref={attachList}
         role="listbox"
         aria-label="Files"
+        onScroll={measure}
         className={`${empty ? "shrink-0" : "flex-1"} overflow-y-auto py-1 ${dimmed ? "pointer-events-none opacity-60" : ""}`}
       >
-        {showParent ? (
-          <div ref={selection.activePath === PARENT_ROW_PATH ? activeRowRef : null}>
-            <ParentRow
-              selected={parentSelected}
-              shape={shapeFor(PARENT_ROW_PATH)}
-              columns={columns}
-              onOpen={onOpenParent}
-            />
-          </div>
-        ) : null}
-        {listing.entries.map((entry) => (
-          <div key={entry.path} ref={selection.activePath === entry.path ? activeRowRef : null}>
-            <FileRow
-              entry={entry}
-              selected={selection.paths.includes(entry.path)}
-              shape={shapeFor(entry.path)}
-              renaming={renaming?.entry.path === entry.path ? renaming : null}
-              cut={cutSet.has(entry.path)}
-              menu={menuEnabled}
-              columns={columns}
-              selectionEntries={selectedEntries}
-              onMenuCommand={onMenuCommand}
-              onSelect={onSelect}
-              onOpen={() => onOpenEntry(entry)}
-              onDraft={onDraft}
-              onCommit={onCommit}
-              onCancel={onCancel}
-            />
-          </div>
-        ))}
+        <div className="relative" style={{ height: rowCount * rowHeight }}>
+          {drawn.map((index) => {
+            const entry = index < offset ? null : (entries[index - offset] as FileEntry);
+            const path = entry === null ? PARENT_ROW_PATH : entry.path;
+
+            return (
+              <div
+                key={path}
+                ref={selection.activePath === path ? activeRowRef : null}
+                className="absolute inset-x-0"
+                style={{ top: index * rowHeight, height: rowHeight }}
+              >
+                {entry === null ? (
+                  <ParentRow
+                    selected={selectedSet.has(PARENT_ROW_PATH)}
+                    shape={shapeFor(index)}
+                    columns={columns}
+                    onOpen={onOpenParent}
+                  />
+                ) : (
+                  <FileRow
+                    entry={entry}
+                    selected={selectedSet.has(entry.path)}
+                    shape={shapeFor(index)}
+                    renaming={renaming?.entry.path === entry.path ? renaming : null}
+                    cut={cutSet.has(entry.path)}
+                    menu={menuEnabled}
+                    columns={columns}
+                    selectionEntries={selectedEntries}
+                    onMenuCommand={onMenuCommand}
+                    onSelect={onSelect}
+                    onOpen={onOpenEntry}
+                    onDraft={onDraft}
+                    onCommit={onCommit}
+                    onCancel={onCancel}
+                  />
+                )}
+              </div>
+            );
+          })}
+        </div>
       </div>
       {empty ? (
         <div className="flex flex-1 items-center justify-center px-8 pb-10 text-[12px] text-muted-foreground">

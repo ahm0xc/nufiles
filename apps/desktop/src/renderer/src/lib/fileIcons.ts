@@ -31,7 +31,6 @@ export const fileIconSources: Record<string, string> = Object.fromEntries(
 );
 
 export const folderIconUrl = resolve("folder");
-export const appIconUrl = resolve("app");
 
 const fileNameIcons: Record<string, string> = {
   dockerfile: "docker",
@@ -189,19 +188,19 @@ export function fileIconId(entry: FileEntry): string {
   }
 
   const name = entry.name.toLowerCase();
-  const fileNameIcon = fileNameIcons[name];
-
-  if (fileNameIcon) {
-    return fileNameIcon;
+  // `Object.hasOwn` on both lookups: a file named `constructor` would
+  // otherwise find a property every object inherits instead of an icon.
+  if (Object.hasOwn(fileNameIcons, name)) {
+    return fileNameIcons[name] as string;
   }
 
   const dot = name.lastIndexOf(".");
 
   if (dot > 0) {
-    const extensionIcon = extensionIcons[name.slice(dot + 1)];
+    const extension = name.slice(dot + 1);
 
-    if (extensionIcon) {
-      return extensionIcon;
+    if (Object.hasOwn(extensionIcons, extension)) {
+      return extensionIcons[extension] as string;
     }
   }
 

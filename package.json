@@ -2,8 +2,7 @@
   "name": "nufiles",
   "private": true,
   "workspaces": [
-    "apps/*",
-    "packages/*"
+    "apps/*"
   ],
   "type": "module",
   "scripts": {
@@ -18,6 +17,7 @@
   },
   "devDependencies": {
     "@types/bun": "latest",
+    "fast-check": "^4.11.0",
     "lefthook": "^2.2.3",
     "oxfmt": "^0.80.0",
     "oxlint": "^1.95.0",

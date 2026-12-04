@@ -9,6 +9,20 @@ export async function exists(path: string): Promise<boolean> {
   }
 }
 
+/**
+ * Whether two paths name the same item on disk. On a case-insensitive volume
+ * `a.txt` and `A.txt` do, which is what makes a case-only rename possible.
+ */
+export async function sameItem(first: string, second: string): Promise<boolean> {
+  try {
+    const [a, b] = await Promise.all([fs.lstat(first), fs.lstat(second)]);
+
+    return a.dev === b.dev && a.ino === b.ino;
+  } catch {
+    return false;
+  }
+}
+
 /** Moves `from` to `to`, copying when the two are on different volumes. */
 export async function movePath(from: string, to: string): Promise<void> {
   try {

@@ -63,7 +63,7 @@ export function fileShortcutFor(
     return wantsMove ? "paste-move" : null;
   }
 
-  return shortcutByKey[key] ?? null;
+  return Object.hasOwn(shortcutByKey, key) ? (shortcutByKey[key] as FileShortcut) : null;
 }
 
 /** Claims the keystroke before the Edit menu does, when the renderer asked for it. */

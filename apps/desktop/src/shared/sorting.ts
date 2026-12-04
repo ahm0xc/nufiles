@@ -33,8 +33,13 @@ export function isDefaultSortOrder(order: SortOrder): boolean {
   return order.key === defaultSortOrder.key && order.direction === defaultSortOrder.direction;
 }
 
+// One collator for every comparison: `localeCompare` with options builds a new
+// one per call, which made sorting a big folder take hundreds of milliseconds.
+const nameCollator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
+const kindCollator = new Intl.Collator(undefined, { sensitivity: "base" });
+
 function compareNames(a: FileEntry, b: FileEntry): number {
-  return a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true });
+  return nameCollator.compare(a.name, b.name);
 }
 
 function compareBy(a: FileEntry, b: FileEntry, key: SortKey): number {
@@ -50,7 +55,7 @@ function compareBy(a: FileEntry, b: FileEntry, key: SortKey): number {
       return a.createdAtMs - b.createdAtMs;
 
     case "kind":
-      return kindLabel(a).localeCompare(kindLabel(b), undefined, { sensitivity: "base" });
+      return kindCollator.compare(kindLabel(a), kindLabel(b));
 
     case "name":
       return compareNames(a, b);
@@ -78,7 +83,32 @@ export function compareEntries(a: FileEntry, b: FileEntry, order: SortOrder): nu
 }
 
 export function sortEntries(entries: FileEntry[], order: SortOrder): FileEntry[] {
-  return entries.toSorted((a, b) => compareEntries(a, b, order));
+  if (order.key !== "kind") {
+    return entries.toSorted((a, b) => compareEntries(a, b, order));
+  }
+
+  // Kind labels are derived from the name, so each is worked out once and the
+  // distinct labels are ranked once, instead of both on every comparison.
+  const flip = order.direction === "descending" ? -1 : 1;
+  const labels = entries.map(kindLabel);
+  const rank = new Map<string, number>();
+  let next = 0;
+  let previous: string | undefined;
+
+  for (const label of [...new Set(labels)].toSorted(kindCollator.compare)) {
+    // Labels the collator calls equal ("PNG file", "png file") share a rank.
+    if (previous !== undefined && kindCollator.compare(previous, label) !== 0) {
+      next += 1;
+    }
+
+    rank.set(label, next);
+    previous = label;
+  }
+
+  return entries
+    .map((entry, index) => ({ entry, rank: rank.get(labels[index] as string) as number }))
+    .toSorted((a, b) => flip * (a.rank - b.rank) || compareNames(a.entry, b.entry))
+    .map((item) => item.entry);
 }
 
 /** The listing re-ordered, with the order it is now in recorded on it. */

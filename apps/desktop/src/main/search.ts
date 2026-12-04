@@ -1,7 +1,7 @@
-import { opendir } from "node:fs/promises";
-import type { Dir } from "node:fs";
+import { readdir } from "node:fs/promises";
+import type { Dirent } from "node:fs";
 import { join, relative } from "node:path";
-import { isAppBundleName } from "../shared/files";
+import { isAppBundleName, isHiddenName } from "../shared/files";
 import { scoreName } from "../shared/search";
 import type { SearchBatch, SearchHit, SearchRequest, SearchSummary } from "../shared/search";
 import { entryFromDirent } from "./entries";
@@ -11,8 +11,23 @@ const batchSize = 25;
 const batchIntervalMs = 60;
 
 /**
+ * How many folders are read at once. One at a time left the disk idle between
+ * reads; on a real tree eight is about eight times faster, and more gains little.
+ */
+const walkConcurrency = 8;
+
+const readEntries = (path: string): Promise<Dirent[]> => readdir(path, { withFileTypes: true });
+
+interface Loaded {
+  directory: string;
+  /** Null for a folder that could not be read. */
+  dirents: Dirent[] | null;
+  read: Promise<Loaded>;
+}
+
+/**
  * Walks `request.root` and yields the entries whose names match, in whatever
- * order the disk hands them over. Only matching entries are stat-ed: a miss
+ * order the folders finish reading. Only matching entries are stat-ed: a miss
  * costs one directory read and nothing else.
  *
  * Hidden entries are skipped, app bundles and symlinked folders are reported
@@ -21,10 +36,11 @@ const batchIntervalMs = 60;
 export async function* searchTree(
   request: SearchRequest,
   signal: AbortSignal,
-  open: (path: string) => Promise<Dir> = opendir,
+  read: (path: string) => Promise<Dirent[]> = readEntries,
 ): AsyncGenerator<SearchHit[], SearchSummary> {
   const startedAtMs = Date.now();
   const stack = [request.root];
+  const reading = new Set<Promise<Loaded>>();
   let batch: SearchHit[] = [];
   let lastFlushMs = startedAtMs;
   let hits = 0;
@@ -38,80 +54,83 @@ export async function* searchTree(
     return summary();
   }
 
-  while (stack.length > 0) {
+  const start = (directory: string): void => {
+    const loaded: Loaded = { directory, dirents: null, read: Promise.resolve(null as never) };
+
+    // An unreadable folder is not a failed search, it is one folder to skip.
+    loaded.read = read(directory).then(
+      (dirents) => {
+        loaded.dirents = dirents;
+        return loaded;
+      },
+      () => loaded,
+    );
+    reading.add(loaded.read);
+  };
+
+  while (!truncated && (stack.length > 0 || reading.size > 0)) {
     if (signal.aborted) {
       return summary();
     }
 
-    const directory = stack.pop() as string;
-    let handle: Dir;
-
-    try {
-      handle = await open(directory);
-    } catch {
-      // An unreadable folder is not a failed search, it is one folder to skip.
-      continue;
+    while (reading.size < walkConcurrency && stack.length > 0) {
+      start(stack.pop() as string);
     }
 
-    try {
-      for await (const dirent of handle) {
-        if (signal.aborted) {
-          return summary();
-        }
+    const { directory, dirents, read: finished } = await Promise.race(reading);
 
-        if (Date.now() - startedAtMs >= request.budgetMs) {
-          truncated = true;
-          stack.length = 0;
-          break;
-        }
+    reading.delete(finished);
 
-        if (dirent.name.startsWith(".")) {
-          continue;
-        }
-
-        seen += 1;
-
-        const path = join(directory, dirent.name);
-
-        // A directory entry is a real folder, not a symlink to one, so the walk
-        // cannot loop. An app bundle is a file the user opens, not a tree.
-        if (dirent.isDirectory() && !isAppBundleName(dirent.name)) {
-          stack.push(path);
-        }
-
-        const score = scoreName(dirent.name, request.query);
-
-        if (score === null) {
-          continue;
-        }
-
-        stats += 1;
-        const entry = await entryFromDirent(directory, dirent);
-
-        if (entry === null) {
-          continue;
-        }
-
-        hits += 1;
-        batch.push({ ...entry, relativePath: relative(request.root, path), score });
-
-        if (hits >= request.limit) {
-          truncated = true;
-          stack.length = 0;
-          break;
-        }
-
-        if (batch.length >= batchSize || Date.now() - lastFlushMs >= batchIntervalMs) {
-          yield batch;
-          batch = [];
-          lastFlushMs = Date.now();
-        }
+    for (const dirent of dirents ?? []) {
+      if (signal.aborted) {
+        return summary();
       }
-    } catch {
-      // A folder that fails mid-read is still one folder to skip. Closing the
-      // handle here also covers the folder that disappeared while being read.
-    } finally {
-      await handle.close().catch(() => undefined);
+
+      if (Date.now() - startedAtMs >= request.budgetMs) {
+        truncated = true;
+        break;
+      }
+
+      if (isHiddenName(dirent.name)) {
+        continue;
+      }
+
+      seen += 1;
+
+      const path = join(directory, dirent.name);
+
+      // A directory entry is a real folder, not a symlink to one, so the walk
+      // cannot loop. An app bundle is a file the user opens, not a tree.
+      if (dirent.isDirectory() && !isAppBundleName(dirent.name)) {
+        stack.push(path);
+      }
+
+      const score = scoreName(dirent.name, request.query);
+
+      if (score === null) {
+        continue;
+      }
+
+      stats += 1;
+      const entry = await entryFromDirent(directory, dirent);
+
+      if (entry === null) {
+        continue;
+      }
+
+      hits += 1;
+      batch.push({ ...entry, relativePath: relative(request.root, path), score });
+
+      if (hits >= request.limit) {
+        truncated = true;
+        break;
+      }
+
+      if (batch.length >= batchSize || Date.now() - lastFlushMs >= batchIntervalMs) {
+        yield batch;
+        batch = [];
+        lastFlushMs = Date.now();
+      }
     }
   }
 

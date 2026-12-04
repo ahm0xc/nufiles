@@ -1237,13 +1237,12 @@ function App(): React.JSX.Element {
         return;
       }
 
-      if (
-        event.metaKey &&
-        !event.ctrlKey &&
-        !event.altKey &&
-        !event.shiftKey &&
-        event.key === "Enter"
-      ) {
+      // ⌘ alone, or ⌘⇧ alone: every shortcut here is one or the other.
+      const command = event.metaKey && !event.ctrlKey && !event.altKey;
+      const plain = command && !event.shiftKey;
+      const shifted = command && event.shiftKey;
+
+      if (plain && event.key === "Enter") {
         if (!showPermissionDialog && state.phase === "browsing" && !event.repeat) {
           event.preventDefault();
           clearTypeAhead();
@@ -1269,13 +1268,7 @@ function App(): React.JSX.Element {
         return;
       }
 
-      if (
-        event.metaKey &&
-        !event.ctrlKey &&
-        !event.altKey &&
-        !event.shiftKey &&
-        event.key.toLowerCase() === "f"
-      ) {
+      if (plain && event.key.toLowerCase() === "f") {
         if (!showPermissionDialog && state.phase === "browsing") {
           event.preventDefault();
           clearTypeAhead();
@@ -1285,13 +1278,7 @@ function App(): React.JSX.Element {
         return;
       }
 
-      if (
-        event.metaKey &&
-        !event.ctrlKey &&
-        !event.altKey &&
-        !event.shiftKey &&
-        event.key.toLowerCase() === "s"
-      ) {
+      if (plain && event.key.toLowerCase() === "s") {
         if (!showPermissionDialog) {
           event.preventDefault();
           setSidebarVisible((visible) => !visible);
@@ -1300,13 +1287,7 @@ function App(): React.JSX.Element {
         return;
       }
 
-      if (
-        event.metaKey &&
-        !event.ctrlKey &&
-        !event.altKey &&
-        event.shiftKey &&
-        event.code === "Period"
-      ) {
+      if (shifted && event.code === "Period") {
         if (!showPermissionDialog) {
           event.preventDefault();
           clearTypeAhead();
@@ -1316,13 +1297,7 @@ function App(): React.JSX.Element {
         return;
       }
 
-      if (
-        event.metaKey &&
-        !event.ctrlKey &&
-        !event.altKey &&
-        event.shiftKey &&
-        event.key.toLowerCase() === "g"
-      ) {
+      if (shifted && event.key.toLowerCase() === "g") {
         if (!showPermissionDialog) {
           event.preventDefault();
           clearTypeAhead();
@@ -1332,7 +1307,7 @@ function App(): React.JSX.Element {
         return;
       }
 
-      if (event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
+      if (plain) {
         if (event.key === "[") {
           event.preventDefault();
           goBack();
@@ -1349,15 +1324,7 @@ function App(): React.JSX.Element {
       // ⌘C/⌘X/⌘V never reach the renderer on macOS: the Edit menu resolves
       // them in the main process, which forwards them to `onFileShortcut`.
       // Move to Trash has no menu item, so it is handled here.
-      if (event.key !== "Backspace" || event.repeat) {
-        return;
-      }
-
-      if (!event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) {
-        return;
-      }
-
-      if (state.phase !== "browsing") {
+      if (!plain || event.key !== "Backspace" || event.repeat || state.phase !== "browsing") {
         return;
       }
 

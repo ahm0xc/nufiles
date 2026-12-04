@@ -26,7 +26,9 @@ export function foldForTypeAhead(value: string): string {
 }
 
 function matches(name: string, foldedPrefix: string): boolean {
-  return foldForTypeAhead(name).startsWith(foldedPrefix);
+  // A search made only of accents folds to nothing, and nothing must not match
+  // every name in the folder.
+  return foldedPrefix !== "" && foldForTypeAhead(name).startsWith(foldedPrefix);
 }
 
 /** The first entry that starts with `prefix`, scanning `from` and wrapping. */

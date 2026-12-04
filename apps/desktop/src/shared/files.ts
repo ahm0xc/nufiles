@@ -83,7 +83,11 @@ export function kindLabel(entry: FileEntry): string {
 
   const extension = entry.name.slice(dot + 1).toLowerCase();
 
-  return kindLabels[extension] ?? `${extension.toUpperCase()} file`;
+  // `Object.hasOwn` keeps a file called `notes.constructor` from picking up a
+  // property every object inherits instead of a label.
+  return Object.hasOwn(kindLabels, extension)
+    ? (kindLabels[extension] as string)
+    : `${extension.toUpperCase()} file`;
 }
 
 export type ListFailureCode = "permission-denied" | "not-found" | "unknown";

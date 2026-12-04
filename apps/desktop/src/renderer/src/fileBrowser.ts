@@ -76,25 +76,28 @@ export function isDirectory(entry: FileEntry): boolean {
   return entry.kind === "directory";
 }
 
+/**
+ * The row to select once `removedPaths` are gone: the one after the removed
+ * rows, else the one before them, else whatever is left in between.
+ */
 export function selectionAfterRemoval(entries: FileEntry[], removedPaths: string[]): string | null {
   const removed = new Set(removedPaths);
-  const indexes = entries.flatMap((entry, index) => (removed.has(entry.path) ? [index] : []));
+  const isRemoved = (entry: FileEntry): boolean => removed.has(entry.path);
+  const first = entries.findIndex(isRemoved);
 
-  if (indexes.length === 0) {
+  if (first === -1) {
     return null;
   }
 
-  const after = entries.slice(Math.max(...indexes) + 1).find((entry) => !removed.has(entry.path));
+  const last = entries.findLastIndex(isRemoved);
+  const survivor =
+    entries.slice(last + 1).find((entry) => !isRemoved(entry)) ??
+    entries.slice(0, first).findLast((entry) => !isRemoved(entry)) ??
+    // Only rows between the removed ones are left, as when the first and the
+    // last row go together: the selection must not vanish while rows remain.
+    entries.slice(first, last).findLast((entry) => !isRemoved(entry));
 
-  if (after) {
-    return after.path;
-  }
-
-  const before = entries
-    .slice(0, Math.min(...indexes))
-    .findLast((entry) => !removed.has(entry.path));
-
-  return before?.path ?? null;
+  return survivor?.path ?? null;
 }
 
 export const PARENT_ROW_PATH = "..";
@@ -123,20 +126,22 @@ export function reconcileSelection(
   next: DirectoryListing,
   selection: Selection,
 ): Selection {
-  const kept = selection.paths.filter((path) => isVisible(path, next));
+  // One set for the whole pass: checking each selected path against the list
+  // made a refresh with everything selected quadratic.
+  const visible = new Set(next.entries.map((entry) => entry.path));
+  const stays = (path: string): boolean => path === PARENT_ROW_PATH || visible.has(path);
+  const kept = selection.paths.filter(stays);
 
   if (kept.length === selection.paths.length) {
     return selection;
   }
 
   const active =
-    selection.activePath !== null && isVisible(selection.activePath, next)
+    selection.activePath !== null && stays(selection.activePath)
       ? selection.activePath
       : (kept.at(-1) ?? null);
   const anchor =
-    selection.anchorPath !== null && isVisible(selection.anchorPath, next)
-      ? selection.anchorPath
-      : active;
+    selection.anchorPath !== null && stays(selection.anchorPath) ? selection.anchorPath : active;
 
   if (kept.length > 0) {
     return { paths: kept, anchorPath: anchor, activePath: active };
@@ -302,19 +307,23 @@ export function fileBrowserReducer(state: BrowserState, action: BrowserAction): 
     }
 
     case "changed": {
+      if (state.phase !== "browsing" && state.phase !== "renaming") {
+        return state;
+      }
+
+      if (!action.result.ok) {
+        return state.listing.path === action.result.error.path
+          ? { phase: "error", path: action.result.error.path, error: action.result.error }
+          : state;
+      }
+
+      const { listing } = action.result;
+
+      if (listing.path !== state.listing.path) {
+        return state;
+      }
+
       if (state.phase === "browsing") {
-        if (!action.result.ok) {
-          return state.listing.path === action.result.error.path
-            ? { phase: "error", path: action.result.error.path, error: action.result.error }
-            : state;
-        }
-
-        const { listing } = action.result;
-
-        if (listing.path !== state.listing.path) {
-          return state;
-        }
-
         return {
           phase: "browsing",
           listing,
@@ -322,33 +331,17 @@ export function fileBrowserReducer(state: BrowserState, action: BrowserAction): 
         };
       }
 
-      if (state.phase === "renaming") {
-        if (!action.result.ok) {
-          return state.listing.path === action.result.error.path
-            ? { phase: "error", path: action.result.error.path, error: action.result.error }
-            : state;
-        }
-
-        const { listing } = action.result;
-
-        if (listing.path !== state.listing.path) {
-          return state;
-        }
-
-        // The item being renamed disappeared (or was renamed) outside the app.
-        if (!listing.entries.some((entry) => entry.path === state.entry.path)) {
-          return {
-            phase: "browsing",
-            listing,
-            selection: single(survivingNeighbour(state.listing, listing, [state.entry.path])),
-          };
-        }
-
-        // Keep the original entry so the rename input isn't reset while typing.
-        return { ...state, listing };
+      // The item being renamed disappeared (or was renamed) outside the app.
+      if (!listing.entries.some((entry) => entry.path === state.entry.path)) {
+        return {
+          phase: "browsing",
+          listing,
+          selection: single(survivingNeighbour(state.listing, listing, [state.entry.path])),
+        };
       }
 
-      return state;
+      // Keep the original entry so the rename input isn't reset while typing.
+      return { ...state, listing };
     }
 
     case "clearSelection": {

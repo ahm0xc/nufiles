@@ -6,7 +6,7 @@ import type { ClipboardMode, DirectoryListing, FileEntry, ListResult } from "../
 import { isHiddenName } from "../shared/files";
 import { sortEntries } from "../shared/sorting";
 import { entryFromDirent } from "./entries";
-import { exists, movePath } from "./fsOps";
+import { exists, movePath, sameItem } from "./fsOps";
 import { readSortOrder } from "./sorting";
 import { recordUndo } from "./undo";
 import type { MoveItem, TrashItem } from "./undo";
@@ -105,12 +105,15 @@ export async function renameEntry(path: string, newName: string): Promise<void> 
 
   const target = join(dirname(path), name);
 
-  if (await exists(target)) {
-    const [source, existing] = await Promise.all([fs.lstat(path), fs.lstat(target)]);
+  // The name it already has: nothing to do, and nothing for undo to reverse.
+  if (target === path) {
+    return;
+  }
 
-    if (source.dev !== existing.dev || source.ino !== existing.ino) {
-      throw new Error("An item with that name already exists");
-    }
+  // A name that is taken is refused, unless it is this item's own name in
+  // another case.
+  if ((await exists(target)) && !(await sameItem(path, target))) {
+    throw new Error("An item with that name already exists");
   }
 
   await fs.rename(path, target);

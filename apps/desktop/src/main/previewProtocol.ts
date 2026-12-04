@@ -69,7 +69,12 @@ const mimeTypes: Record<string, string> = {
 };
 
 function mimeTypeOf(path: string): string {
-  return mimeTypes[extname(path).slice(1).toLowerCase()] ?? "application/octet-stream";
+  const extension = extname(path).slice(1).toLowerCase();
+
+  // `Object.hasOwn` so `clip.constructor` is not served with an inherited property as its type.
+  return Object.hasOwn(mimeTypes, extension)
+    ? (mimeTypes[extension] as string)
+    : "application/octet-stream";
 }
 
 /**

@@ -71,11 +71,3 @@ export function scoreName(name: string, query: string): MatchScore | null {
 
   return folded.includes(needle) ? 2 : null;
 }
-
-/**
- * Whether `name` matches `query`, ignoring case. An empty query matches
- * nothing, so opening search never walks the whole tree.
- */
-export function matchesName(name: string, query: string): boolean {
-  return scoreName(name, query) !== null;
-}
