@@ -293,13 +293,49 @@ impl Workspace {
                 LocationKind::Volume => "hard-drive",
             };
             let path = location.path.clone();
+            let is_active = active == location.path;
+            let eject = location.ejectable.then(|| {
+                let path = path.clone();
+                div()
+                    .id(ElementId::Name(format!("eject-{index}").into()))
+                    .ml_auto()
+                    .size(px(20.))
+                    .flex_shrink_0()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(4.))
+                    .hover(|style| style.bg(palette.sidebar_accent))
+                    .tooltip({
+                        let tip =
+                            SharedString::from(format!("Eject \u{201c}{}\u{201d}", location.label));
+                        move |window, cx| {
+                            gpui_component::tooltip::Tooltip::new(tip.clone()).build(window, cx)
+                        }
+                    })
+                    .child(glyph_icon(
+                        "eject",
+                        13.,
+                        if is_active {
+                            palette.foreground
+                        } else {
+                            palette.muted_foreground
+                        },
+                    ))
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        cx.stop_propagation();
+                        this.eject_volume(path.clone(), cx);
+                    }))
+            });
             locations_group = locations_group.child(
                 row(
                     ElementId::Name(format!("location-{index}").into()),
                     icon,
                     location.label.clone().into(),
-                    active == location.path,
+                    is_active,
                 )
+                .children(eject)
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     this.open_sidebar_path(path.clone(), cx)
                 })),

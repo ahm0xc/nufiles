@@ -22,6 +22,10 @@ pub struct LocationEntry {
     pub kind: LocationKind,
     pub label: String,
     pub path: PathBuf,
+    /// Whether the sidebar offers to eject it: true for disk images, drives
+    /// and network mounts, false for iCloud and hidden system volumes.
+    #[serde(default)]
+    pub ejectable: bool,
 }
 
 /// What a `/Volumes` read tells us about one mount.
@@ -30,6 +34,9 @@ pub struct VolumeEntry {
     pub name: String,
     /// Not following symlinks.
     pub is_directory: bool,
+    /// A mount the user put there, as opposed to a system volume macOS
+    /// mounts hidden (such as `Recovery`).
+    pub ejectable: bool,
 }
 
 /// The mounted volumes worth listing: folders only, no hidden mounts, sorted by
@@ -48,6 +55,7 @@ pub fn volume_locations(entries: &[VolumeEntry]) -> Vec<LocationEntry> {
             kind: LocationKind::Volume,
             label: entry.name.clone(),
             path: Path::new(VOLUMES_PATH).join(&entry.name),
+            ejectable: entry.ejectable,
         })
         .collect()
 }
@@ -65,11 +73,45 @@ pub(crate) fn read_volume_entries(directory: &Path) -> Vec<VolumeEntry> {
     };
 
     read.filter_map(Result::ok)
-        .map(|item| VolumeEntry {
-            name: item.file_name().to_string_lossy().into_owned(),
-            is_directory: item.file_type().is_ok_and(|kind| kind.is_dir()),
+        .map(|item| {
+            let is_directory = item.file_type().is_ok_and(|kind| kind.is_dir());
+            VolumeEntry {
+                name: item.file_name().to_string_lossy().into_owned(),
+                is_directory,
+                ejectable: is_directory && is_user_mount(&item.path()),
+            }
         })
         .collect()
+}
+
+/// Whether `path` is the root of a mount the user can eject: not the boot
+/// volume and not one macOS marks `nobrowse`, the way Finder decides which
+/// volumes get an eject button.
+#[cfg(target_os = "macos")]
+fn is_user_mount(path: &Path) -> bool {
+    use std::ffi::CString;
+    use std::os::unix::ffi::OsStrExt;
+
+    let Ok(c_path) = CString::new(path.as_os_str().as_bytes()) else {
+        return false;
+    };
+    let mut stats: libc::statfs = unsafe { std::mem::zeroed() };
+    // SAFETY: `c_path` is a valid C string and `stats` is a writable statfs.
+    if unsafe { libc::statfs(c_path.as_ptr(), &mut stats) } != 0 {
+        return false;
+    }
+    let on_name = unsafe { std::ffi::CStr::from_ptr(stats.f_mntonname.as_ptr()) };
+    let flags = stats.f_flags as i32;
+
+    // A plain folder in /Volumes reports the boot disk as its mount.
+    on_name.to_bytes() == path.as_os_str().as_bytes()
+        && flags & libc::MNT_ROOTFS == 0
+        && flags & libc::MNT_DONTBROWSE == 0
+}
+
+#[cfg(not(target_os = "macos"))]
+fn is_user_mount(_path: &Path) -> bool {
+    false
 }
 
 pub(crate) fn read_locations_from(home: &Path, volumes: &Path) -> Vec<LocationEntry> {
@@ -81,6 +123,7 @@ pub(crate) fn read_locations_from(home: &Path, volumes: &Path) -> Vec<LocationEn
             kind: LocationKind::ICloud,
             label: "iCloud Drive".to_owned(),
             path: icloud,
+            ejectable: false,
         });
     }
 
@@ -108,6 +151,7 @@ mod tests {
             .map(|(name, is_directory)| VolumeEntry {
                 name: (*name).to_owned(),
                 is_directory: *is_directory,
+                ejectable: *is_directory,
             })
             .collect()
     }
@@ -117,6 +161,7 @@ mod tests {
             kind: LocationKind::Volume,
             label: label.to_owned(),
             path: PathBuf::from(format!("/Volumes/{label}")),
+            ejectable: true,
         }
     }
 
@@ -171,8 +216,13 @@ mod tests {
                     kind: LocationKind::ICloud,
                     label: "iCloud Drive".to_owned(),
                     path: icloud_path(home.path()),
+                    ejectable: false,
                 },
-                volume("USB"),
+                // A folder that is not a mount point has nothing to eject.
+                LocationEntry {
+                    ejectable: false,
+                    ..volume("USB")
+                },
             ]
         );
         assert_eq!(
@@ -193,7 +243,7 @@ mod tests {
             let unique: Vec<VolumeEntry> = entries
                 .into_iter()
                 .filter(|(name, _)| seen.insert(*name))
-                .map(|(name, is_directory)| VolumeEntry { name: name.to_owned(), is_directory })
+                .map(|(name, is_directory)| VolumeEntry { name: name.to_owned(), is_directory, ejectable: is_directory })
                 .collect();
             let locations = volume_locations(&unique);
             let mut labels: Vec<String> = locations.iter().map(|item| item.label.clone()).collect();

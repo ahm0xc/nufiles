@@ -53,6 +53,37 @@ pub fn open_terminal(directory: &Path) -> Result<(), String> {
     run_open(&["-a".as_ref(), "Terminal".as_ref(), directory.as_os_str()])
 }
 
+/// Unmounts and ejects the volume mounted at `path`: a disk image is detached,
+/// a removable drive is made safe to unplug.
+pub fn eject(path: &Path) -> Result<(), String> {
+    let output = Command::new("/usr/sbin/diskutil")
+        .arg("eject")
+        .arg(path)
+        .output()
+        .map_err(|error| error.to_string())?;
+
+    if output.status.success() {
+        return Ok(());
+    }
+
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let message = [stderr.trim(), stdout.trim()]
+        .into_iter()
+        .find(|text| !text.is_empty())
+        .unwrap_or("");
+    let name = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| path.display().to_string());
+
+    Err(if message.is_empty() {
+        format!("Could not eject \u{201c}{name}\u{201d}")
+    } else {
+        format!("Could not eject \u{201c}{name}\u{201d}: {message}")
+    })
+}
+
 pub fn open_permission_settings() -> Result<(), String> {
     run_open(&[PERMISSIONS_SETTINGS_URL.as_ref()])
 }

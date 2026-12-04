@@ -474,6 +474,33 @@ impl Workspace {
         self.load(path, None, cx);
     }
 
+    /// Ejects the volume at `path`, leaving it first if the window is inside it.
+    pub(crate) fn eject_volume(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        if self.is_renaming() {
+            return;
+        }
+        self.notice = None;
+        let task = cx.background_spawn({
+            let path = path.clone();
+            async move { platform::eject(&path) }
+        });
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            let _ = this.update(cx, |this, cx| match result {
+                Ok(()) => {
+                    this.locations.retain(|location| location.path != path);
+                    if this.current_path().starts_with(&path) {
+                        let home = this.home.clone();
+                        this.open_sidebar_path(home, cx);
+                    }
+                    cx.notify();
+                }
+                Err(message) => this.set_notice(message, cx),
+            });
+        })
+        .detach();
+    }
+
     pub(crate) fn open_entry(&mut self, entry: FileEntry, cx: &mut Context<Self>) {
         if !self.is_browsing() {
             return;
