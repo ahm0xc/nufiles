@@ -3,7 +3,7 @@
 A keyboard-first alternative to Finder for macOS. Browse, search, preview and manage your
 files without reaching for the mouse, with a terminal built in right where you're working.
 
-> **Status:** early-stage (0.1.0). Expect rough edges.
+> **Status:** early-stage (0.1.1). Expect rough edges.
 
 ![NuFiles browsing the home folder](docs/screenshot.png)
 
