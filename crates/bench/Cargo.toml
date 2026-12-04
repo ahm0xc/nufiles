@@ -1,0 +1,13 @@
+[package]
+name = "nufiles-bench"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "core-bench"
+path = "src/main.rs"
+
+[dependencies]
+nufiles-core.workspace = true
+serde_json.workspace = true

@@ -4029,6 +4029,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "nufiles-bench"
+version = "0.1.0"
+dependencies = [
+ "nufiles-core",
+ "serde_json",
+]
+
+[[package]]
 name = "nufiles-core"
 version = "0.1.0"
 dependencies = [
