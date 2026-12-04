@@ -3,12 +3,12 @@
 pre-push:
   parallel: true
   jobs:
-    - name: check-types
-      run: bun run check-types
-      fail_text: "Type checking failed. Run `bun run check-types` to see the errors."
-    - name: lint
-      run: bun run lint
-      fail_text: "Lint failed. Run `bun run lint:fix` to apply safe fixes."
-    - name: fmt:check
-      run: bun run fmt:check
-      fail_text: "Formatting check failed. Run `bun run fmt` to format the code."
+    - name: clippy
+      run: cargo clippy --workspace --all-targets -- -D warnings
+      fail_text: "Clippy failed. Run `cargo clippy --workspace --all-targets` to see the warnings."
+    - name: fmt
+      run: cargo fmt --all --check
+      fail_text: "Formatting check failed. Run `cargo fmt --all` to format the code."
+    - name: test
+      run: cargo test --workspace
+      fail_text: "Tests failed. Run `cargo test --workspace` to see them."
