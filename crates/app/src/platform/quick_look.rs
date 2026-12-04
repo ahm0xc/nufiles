@@ -162,8 +162,10 @@ pub fn install() -> Option<UnboundedReceiver<PreviewEvent>> {
 
     panel_class()?;
 
-    let app = NSApplication::sharedApplication(mtm);
-    let class: &AnyClass = app.class();
+    let _ = NSApplication::sharedApplication(mtm);
+    // On NSApplication itself: the app object's own class can be a KVO
+    // subclass created later, which would not see methods added to it now.
+    let class: &AnyClass = AnyClass::get(c"NSApplication")?;
     let class_ptr = class as *const AnyClass as *mut AnyClass;
 
     unsafe {
@@ -244,6 +246,7 @@ pub fn show(path: &Path) {
             let _: () = msg_send![&panel, reloadData];
         } else {
             let none: *const AnyObject = std::ptr::null();
+            let _: () = msg_send![&panel, updateController];
             let _: () = msg_send![&panel, makeKeyAndOrderFront: none];
             let _: () = msg_send![&panel, reloadData];
         }
