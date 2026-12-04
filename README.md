@@ -5,6 +5,8 @@ files without reaching for the mouse, with a terminal built in right where you'r
 
 > **Status:** early-stage (0.1.0). Expect rough edges.
 
+![NuFiles browsing the home folder](docs/screenshot.png)
+
 ## Features
 
 - **File explorer:** browse, search, copy, cut, paste, move, rename, trash and undo, all from the keyboard.
