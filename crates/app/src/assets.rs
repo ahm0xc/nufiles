@@ -11,6 +11,7 @@ use rust_embed::RustEmbed;
 #[folder = "assets"]
 #[include = "icons/*.svg"]
 #[include = "file-icons/*.svg"]
+#[include = "icon.png"]
 struct Embedded;
 
 pub struct Assets;

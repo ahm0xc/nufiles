@@ -86,7 +86,7 @@ impl Workspace {
         entry: &FileEntry,
         cx: &mut Context<Self>,
     ) -> Option<Arc<Image>> {
-        if !nufiles_core::wants_thumbnail(entry) {
+        if !crate::settings::get(cx).thumbnails || !nufiles_core::wants_thumbnail(entry) {
             return None;
         }
 

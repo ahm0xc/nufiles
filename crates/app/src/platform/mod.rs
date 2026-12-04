@@ -4,6 +4,7 @@
 
 pub mod drag;
 pub mod quick_look;
+pub mod segmented;
 pub mod thumbnails;
 
 use std::path::Path;

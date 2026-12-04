@@ -1,7 +1,8 @@
 //! The app's colour tokens, the same values the Electron build kept in CSS
 //! variables. They follow the system appearance, like `prefers-color-scheme`.
 
-use gpui::{App, Global, Hsla, Rgba, Window, WindowAppearance, rgb, rgba};
+use gpui::{App, Global, Hsla, Rgba, WindowAppearance, rgb, rgba};
+use nufiles_core::{Accent, Appearance};
 
 #[derive(Clone, Copy, Debug)]
 pub struct Palette {
@@ -81,6 +82,14 @@ impl Palette {
         }
     }
 
+    /// The palette with `accent` in place of the default blue.
+    pub fn with_accent(mut self, accent: Accent) -> Self {
+        let color: Hsla = rgb(accent.rgb(self.dark)).into();
+        self.primary = color;
+        self.match_highlight = color.opacity(if self.dark { 0.2 } else { 0.15 });
+        self
+    }
+
     pub fn for_appearance(appearance: WindowAppearance) -> Self {
         match appearance {
             WindowAppearance::Dark | WindowAppearance::VibrantDark => Self::dark(),
@@ -96,15 +105,20 @@ pub fn palette(cx: &App) -> Palette {
     *cx.global::<Palette>()
 }
 
-/// Picks the palette for the window's appearance; called at startup and
-/// whenever macOS switches between light and dark.
-pub fn sync(window: &Window, cx: &mut App) {
+/// Picks the palette for the Appearance setting (or the system's, under
+/// "System") and paints it in the chosen accent; called at startup, whenever
+/// macOS switches between light and dark, and whenever a setting changes.
+pub fn sync(cx: &mut App) {
+    let settings = crate::settings::get(cx);
+    let (appearance, accent) = (settings.appearance, settings.accent);
+
     // NUFILES_APPEARANCE=light|dark pins the palette, for screenshots and tests.
-    let next = match std::env::var("NUFILES_APPEARANCE").as_deref() {
-        Ok("light") => Palette::light(),
-        Ok("dark") => Palette::dark(),
-        _ => Palette::for_appearance(window.appearance()),
+    let base = match (std::env::var("NUFILES_APPEARANCE").as_deref(), appearance) {
+        (Ok("light"), _) | (_, Appearance::Light) => Palette::light(),
+        (Ok("dark"), _) | (_, Appearance::Dark) => Palette::dark(),
+        (_, Appearance::System) => Palette::for_appearance(cx.window_appearance()),
     };
+    let next = base.with_accent(accent);
     cx.set_global(next);
 
     let mode = if next.dark {
@@ -113,6 +127,10 @@ pub fn sync(window: &Window, cx: &mut App) {
         gpui_component::ThemeMode::Light
     };
     gpui_component::Theme::change(mode, None, cx);
+    let theme = gpui_component::Theme::global_mut(cx);
+    theme.colors.primary = next.primary;
+    theme.colors.ring = next.primary;
+    theme.colors.caret = next.primary;
 }
 
 pub const UI_FONT: &str = ".SystemUIFont";

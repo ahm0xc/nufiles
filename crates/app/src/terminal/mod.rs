@@ -21,14 +21,13 @@ use gpui::{
     StatefulInteractiveElement as _, Styled, TextAlign, TextRun, UnderlineStyle, Window, actions,
     canvas, div, fill, font, point, px, size, svg,
 };
-use nufiles_core::clamp_terminal_size;
+use nufiles_core::{CursorShape, clamp_terminal_size};
 
 use crate::theme::{self, MONO_FONT};
 use session::{Session, SessionEvent};
 
 actions!(terminal, [Copy, Paste, Clear]);
 
-const FONT_SIZE: f32 = 12.0;
 const PADDING: f32 = 6.0;
 
 enum Phase {
@@ -58,9 +57,12 @@ pub struct TerminalPanel {
     phase: Phase,
     next_id: u64,
     cell: Option<(Pixels, Pixels)>,
+    /// The font size `cell` was measured at, from the settings.
+    font_size: f32,
     /// Where the grid is drawn, to turn mouse positions into cells.
     grid_origin: Point<Pixels>,
     selecting: bool,
+    _settings: gpui::Subscription,
     _events: Option<gpui::Task<()>>,
 }
 
@@ -72,8 +74,18 @@ impl TerminalPanel {
             phase: Phase::Idle,
             next_id: 1,
             cell: None,
+            font_size: f32::from(crate::settings::get(cx).terminal_font_size),
             grid_origin: Point::default(),
             selecting: false,
+            _settings: cx.observe_global::<crate::settings::AppSettings>(|this, cx| {
+                let size = f32::from(crate::settings::get(cx).terminal_font_size);
+                if size != this.font_size {
+                    // Measured again at the next layout, which also resizes the shell.
+                    this.font_size = size;
+                    this.cell = None;
+                }
+                cx.notify();
+            }),
             _events: None,
         }
     }
@@ -166,7 +178,10 @@ impl TerminalPanel {
 
     /// Fits the grid to `bounds`, starting the shell once its size is known.
     fn layout(&mut self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
-        let (cell_width, cell_height) = *self.cell.get_or_insert_with(|| measure_cell(window));
+        let font_size = self.font_size;
+        let (cell_width, cell_height) = *self
+            .cell
+            .get_or_insert_with(|| measure_cell(window, font_size));
         self.grid_origin = bounds.origin + point(px(PADDING), px(PADDING / 2.0));
 
         let width = f32::from(bounds.size.width) - PADDING * 2.0;
@@ -380,6 +395,8 @@ impl TerminalPanel {
         let offset = content.display_offset as i32;
         let selection = content.selection;
         let base_font = font(MONO_FONT);
+        let font_size = self.font_size;
+        let cursor_shape = crate::settings::get(cx).terminal_cursor;
 
         let mut row_text = String::new();
         let mut runs: Vec<TextRun> = Vec::new();
@@ -396,7 +413,7 @@ impl TerminalPanel {
             if !text.is_empty() {
                 let shaped = window.text_system().shape_line(
                     SharedString::from(std::mem::take(text)),
-                    px(FONT_SIZE),
+                    px(font_size),
                     runs,
                     Some(cell_width),
                 );
@@ -421,7 +438,7 @@ impl TerminalPanel {
                 };
                 let shaped = window
                     .text_system()
-                    .shape_line(text, px(FONT_SIZE), &[run], None);
+                    .shape_line(text, px(font_size), &[run], None);
                 let _ = shaped.paint(
                     point(origin.x + cell_width * col as f32, y),
                     cell_height,
@@ -534,7 +551,21 @@ impl TerminalPanel {
             let y = origin.y + cell_height * (cursor.point.line.0 + offset) as f32;
             let bounds = Bounds::new(point(x, y), size(cell_width, cell_height));
             if focused {
-                window.paint_quad(fill(bounds, palette.foreground.opacity(0.55)));
+                let thickness = px(2.);
+                let shape = match cursor_shape {
+                    CursorShape::Block => bounds,
+                    CursorShape::Bar => Bounds::new(bounds.origin, size(thickness, cell_height)),
+                    CursorShape::Underline => Bounds::new(
+                        point(x, y + cell_height - thickness),
+                        size(cell_width, thickness),
+                    ),
+                };
+                let opacity = if cursor_shape == CursorShape::Block {
+                    0.55
+                } else {
+                    0.9
+                };
+                window.paint_quad(fill(shape, palette.foreground.opacity(opacity)));
             } else {
                 window.paint_quad(gpui::outline(
                     bounds,
@@ -600,15 +631,15 @@ fn push_char(
     });
 }
 
-fn measure_cell(window: &mut Window) -> (Pixels, Pixels) {
+fn measure_cell(window: &mut Window, font_size: f32) -> (Pixels, Pixels) {
     let text_system = window.text_system();
     let font_id = text_system.resolve_font(&font(MONO_FONT));
     let width = text_system
-        .advance(font_id, px(FONT_SIZE), 'm')
+        .advance(font_id, px(font_size), 'm')
         .map(|advance| advance.width)
-        .unwrap_or(px(FONT_SIZE * 0.6));
+        .unwrap_or(px(font_size * 0.6));
     let height =
-        text_system.ascent(font_id, px(FONT_SIZE)) + text_system.descent(font_id, px(FONT_SIZE));
+        text_system.ascent(font_id, px(font_size)) + text_system.descent(font_id, px(font_size));
 
     (width, (height * 1.15).round())
 }

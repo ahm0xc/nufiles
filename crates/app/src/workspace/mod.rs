@@ -12,8 +12,8 @@ use std::time::{Duration, Instant};
 
 use futures::StreamExt as _;
 use gpui::{
-    AppContext as _, ClipboardItem, Context, Entity, FocusHandle, Focusable, Pixels, Point,
-    SharedString, Subscription, Task, UniformListScrollHandle, Window, px,
+    AppContext as _, ClipboardItem, Context, Entity, FocusHandle, Focusable, Global, Pixels, Point,
+    SharedString, Subscription, Task, UniformListScrollHandle, WeakEntity, Window, px,
 };
 use gpui_component::input::{InputEvent, InputState};
 use gpui_component::native_menu::NativeMenu;
@@ -27,9 +27,27 @@ use crate::actions::*;
 use crate::dialogs::go_to_path::{GoToPath, GoToPathEvent};
 use crate::dialogs::search::{SearchEvent, SearchPalette};
 use crate::platform::{self, quick_look};
+use crate::settings::{self, AppSettings};
 use crate::terminal::{TerminalEvent, TerminalPanel};
 
 pub use thumbs::Thumbnails;
+
+/// Every workspace window, so the settings window can reach the columns and
+/// favorites a workspace keeps in its [`Store`].
+#[derive(Default)]
+pub struct OpenWorkspaces(Vec<WeakEntity<Workspace>>);
+
+impl Global for OpenWorkspaces {}
+
+impl OpenWorkspaces {
+    /// The first workspace still open.
+    pub fn first(cx: &gpui::App) -> Option<Entity<Workspace>> {
+        cx.try_global::<OpenWorkspaces>()?
+            .0
+            .iter()
+            .find_map(WeakEntity::upgrade)
+    }
+}
 
 const PARENT_ROW: &str = "..";
 
@@ -129,13 +147,22 @@ impl Workspace {
                 TerminalEvent::CloseRequested => this.close_terminal(window, cx),
             },
         )];
-        subscriptions.push(cx.observe_window_appearance(window, |_, window, cx| {
-            crate::theme::sync(window, cx);
+        subscriptions.push(cx.observe_window_appearance(window, |_, _, cx| {
+            crate::theme::sync(cx);
             cx.notify();
         }));
+        subscriptions.push(cx.observe_global::<AppSettings>(Self::apply_settings));
         // A type-ahead search that spans a focus change would resume somewhere unexpected.
         subscriptions
             .push(cx.observe_window_activation(window, |this, _, _| this.type_ahead = None));
+
+        let settings = settings::get(cx).clone();
+        let weak = cx.weak_entity();
+        let workspaces = cx.default_global::<OpenWorkspaces>();
+        workspaces
+            .0
+            .retain(|workspace| workspace.upgrade().is_some());
+        workspaces.0.push(weak);
 
         let mut this = Self {
             list_focus,
@@ -145,7 +172,7 @@ impl Workspace {
             home: home.clone(),
             retained: None,
             request: 0,
-            show_hidden: false,
+            show_hidden: settings.show_hidden,
             store,
             ops: Arc::new(Mutex::new(FileOps::new(home.clone()))),
             locations: nufiles_core::read_locations(&home),
@@ -156,7 +183,7 @@ impl Workspace {
             traversing: false,
             type_ahead: None,
             started: Instant::now(),
-            sidebar_visible: true,
+            sidebar_visible: settings.show_sidebar,
             quick_look_open: false,
             overlay: Overlay::None,
             terminal,
@@ -186,8 +213,11 @@ impl Workspace {
         let start = std::env::var_os("NUFILES_START_PATH")
             .map(PathBuf::from)
             .filter(|path| path.is_absolute())
-            .unwrap_or(home);
+            .unwrap_or_else(|| settings.start_path(&home));
         this.load(start, None, cx);
+        if settings.terminal_on_launch {
+            this.open_terminal_panel(window, cx);
+        }
         window.focus(&this.list_focus, cx);
         this
     }
@@ -301,6 +331,7 @@ impl Workspace {
         self.permission_dismissed = false;
         self.notice = None;
         self.dispatch(BrowserAction::Load { path: path.clone() }, cx);
+        self.remember_last_folder(&path, cx);
         // Watch before reading so changes made while the listing is read are caught.
         self.watch(&path, cx);
 
@@ -340,6 +371,35 @@ impl Workspace {
             });
         })
         .detach();
+    }
+
+    /// Keeps `last_folder` current while the "Last folder" start option is on,
+    /// so a new window can come back here.
+    fn remember_last_folder(&self, path: &Path, cx: &mut Context<Self>) {
+        let settings = settings::get(cx);
+        if settings.start_in != nufiles_core::StartIn::Last
+            || settings.last_folder.as_deref() == Some(path)
+            || !path.is_absolute()
+        {
+            return;
+        }
+        let path = path.to_path_buf();
+        settings::update(cx, |settings| settings.last_folder = Some(path));
+    }
+
+    /// Follows a change made in the settings window (or by ⌘S and ⌘⇧., which
+    /// go through the settings too, so the choice is kept for the next launch).
+    fn apply_settings(&mut self, cx: &mut Context<Self>) {
+        let settings = settings::get(cx).clone();
+
+        if settings.show_sidebar != self.sidebar_visible {
+            self.sidebar_visible = settings.show_sidebar;
+        }
+        if settings.show_hidden != self.show_hidden {
+            self.show_hidden = settings.show_hidden;
+            self.reload_in_place(cx);
+        }
+        cx.notify();
     }
 
     fn watch(&mut self, path: &Path, cx: &mut Context<Self>) {
@@ -1122,8 +1182,7 @@ impl Workspace {
     fn run_favorite_command(&mut self, id: FavoriteCommandId, cx: &mut Context<Self>) {
         self.notice = None;
         if id == FavoriteCommandId::RestoreDefaults {
-            self.store.restore_default_favorites();
-            cx.notify();
+            self.restore_default_favorites(cx);
             return;
         }
 
@@ -1182,10 +1241,25 @@ impl Workspace {
         self.dispatch(BrowserAction::Sort { path, order }, cx);
     }
 
-    fn toggle_column(&mut self, key: nufiles_core::ColumnKey, cx: &mut Context<Self>) {
+    pub(crate) fn toggle_column(&mut self, key: nufiles_core::ColumnKey, cx: &mut Context<Self>) {
         let columns: Columns = self.store.columns().toggle(key);
+        self.set_columns(columns, cx);
+    }
+
+    pub(crate) fn set_columns(&mut self, columns: Columns, cx: &mut Context<Self>) {
         self.store.set_columns(columns);
         cx.notify();
+    }
+
+    pub(crate) fn restore_default_favorites(&mut self, cx: &mut Context<Self>) {
+        self.store.restore_default_favorites();
+        cx.notify();
+    }
+
+    /// The folder the "Last folder" start option would come back to now.
+    pub(crate) fn folder_for_settings(&self) -> Option<PathBuf> {
+        let path = self.current_path();
+        path.is_absolute().then_some(path)
     }
 
     // ---------------------------------------------------------------------
@@ -1377,8 +1451,12 @@ impl Workspace {
     }
 
     fn toggle_hidden_files(&mut self, cx: &mut Context<Self>) {
-        self.show_hidden = !self.show_hidden;
-        // Reload in place so the toggle takes effect without leaving the folder.
+        let show = !self.show_hidden;
+        settings::update(cx, |settings| settings.show_hidden = show);
+    }
+
+    /// Reads the open folder again without leaving it, keeping the selection.
+    fn reload_in_place(&mut self, cx: &mut Context<Self>) {
         match &self.state {
             BrowserState::Browsing { listing, selection } => {
                 let (path, select) = (listing.path.clone(), selection.active.clone());
@@ -1475,8 +1553,8 @@ impl Workspace {
                 {
                     return;
                 }
-                this.sidebar_visible = !this.sidebar_visible;
-                cx.notify();
+                let show = !this.sidebar_visible;
+                settings::update(cx, |settings| settings.show_sidebar = show);
             }))
             .on_action(cx.listener(|this, _: &ToggleHiddenFiles, window, cx| {
                 if this.dialog_open()

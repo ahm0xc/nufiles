@@ -22,7 +22,6 @@ use super::{Overlay, PARENT_ROW, Workspace};
 use crate::assets::{file_icon, glyph};
 use crate::theme::{MONO_FONT, Palette, palette};
 
-const ROW_HEIGHT: f32 = 36.0;
 const TITLE_BAR_HEIGHT: f32 = 44.0;
 const SIDEBAR_WIDTH: f32 = 240.0;
 const TERMINAL_MIN: f32 = 140.0;
@@ -689,7 +688,7 @@ impl Workspace {
 
         let mut grid = div()
             .id(ElementId::Name(format!("row-{index}").into()))
-            .h(px(ROW_HEIGHT))
+            .h(px(crate::settings::get(cx).density.row_height()))
             .flex()
             .items_center()
             .gap_3()

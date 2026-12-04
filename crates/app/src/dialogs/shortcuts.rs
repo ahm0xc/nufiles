@@ -5,12 +5,12 @@ use gpui::{FontWeight, InteractiveElement, IntoElement, ParentElement, Styled, d
 use super::keycap;
 use crate::theme::Palette;
 
-struct Group {
-    title: &'static str,
-    shortcuts: &'static [(&'static [&'static str], &'static str)],
+pub struct Group {
+    pub title: &'static str,
+    pub shortcuts: &'static [(&'static [&'static str], &'static str)],
 }
 
-const GROUPS: &[Group] = &[
+pub const GROUPS: &[Group] = &[
     Group {
         title: "Navigate",
         shortcuts: &[
@@ -47,6 +47,7 @@ const GROUPS: &[Group] = &[
             (&["⌘⇧."], "Show hidden files"),
             (&["⌘J"], "Toggle terminal"),
             (&["⌘/"], "Keyboard shortcuts"),
+            (&["⌘,"], "Settings"),
             (&["esc"], "Close a dialog"),
         ],
     },

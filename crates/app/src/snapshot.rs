@@ -7,6 +7,8 @@
 //! - `snap:name` to save the rendered frame to `$NUFILES_SNAPSHOT_DIR/name.png`
 //! - `print:quicklook` to report whether the Quick Look panel is up
 //! - `quit`
+//!
+//! Steps go to the active window, falling back to the first one.
 
 use std::time::Duration;
 
@@ -28,7 +30,10 @@ pub fn run(cx: &mut App) {
             .map(str::trim)
             .filter(|step| !step.is_empty())
         {
-            let Some(window) = cx.update(|cx| cx.windows().first().copied()) else {
+            // Steps go to the window in front, so ⌘, can be followed into Settings.
+            let Some(window) =
+                cx.update(|cx| cx.active_window().or_else(|| cx.windows().first().copied()))
+            else {
                 return;
             };
 

@@ -21,6 +21,7 @@ mod ops;
 mod path_completion;
 mod search;
 mod search_view;
+mod settings;
 mod sorting;
 mod store;
 mod terminal;
@@ -62,6 +63,10 @@ pub use search::{
 };
 pub use search_view::{
     SearchBatch, SearchPhase, SearchView, compare_hits, match_range, merge_hits,
+};
+pub use settings::{
+    Accent, Appearance, CursorShape, Density, Settings, StartIn, TERMINAL_FONT_SIZE_MAX,
+    TERMINAL_FONT_SIZE_MIN, step_choice,
 };
 pub use sorting::{
     SortDirection, SortKey, SortOrder, compare_entries, compare_names, next_sort_order,

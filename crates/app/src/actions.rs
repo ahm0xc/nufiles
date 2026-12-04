@@ -14,6 +14,8 @@ actions!(
         ShowAll,
         Minimize,
         Zoom,
+        OpenSettings,
+        CloseWindow,
         // Workspace.
         Search,
         ToggleSidebar,
@@ -55,8 +57,21 @@ actions!(
         DialogConfirmAlternate,
         DialogComplete,
         DialogClose,
+        // Settings window.
+        SettingsUp,
+        SettingsDown,
+        SettingsDecrease,
+        SettingsIncrease,
+        SettingsActivate,
+        SettingsNextPane,
+        SettingsPreviousPane,
     ]
 );
+
+/// Jumps straight to one pane of the settings window, by its position (⌘1…⌘6).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Action)]
+#[action(namespace = nufiles, no_json)]
+pub struct SettingsPane(pub usize);
 
 /// A command picked from a file's context menu (or the ⌘↵ menu); the target
 /// it applies to is remembered by the workspace when the menu opens.
@@ -107,6 +122,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-h", Hide, None),
         KeyBinding::new("alt-cmd-h", HideOthers, None),
         KeyBinding::new("cmd-m", Minimize, None),
+        KeyBinding::new("cmd-,", OpenSettings, None),
         // Workspace: these work wherever focus is inside the window.
         KeyBinding::new("cmd-f", Search, Some("Workspace")),
         KeyBinding::new("cmd-s", ToggleSidebar, Some("Workspace")),
@@ -159,6 +175,31 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("up", DialogUp, Some("Dialog")),
         KeyBinding::new("down", DialogDown, Some("Dialog")),
         KeyBinding::new("enter", DialogConfirm, Some("Dialog")),
+        // Settings window.
+        KeyBinding::new("up", SettingsUp, Some("SettingsWindow")),
+        KeyBinding::new("down", SettingsDown, Some("SettingsWindow")),
+        KeyBinding::new("left", SettingsDecrease, Some("SettingsWindow")),
+        KeyBinding::new("right", SettingsIncrease, Some("SettingsWindow")),
+        KeyBinding::new("-", SettingsDecrease, Some("SettingsWindow")),
+        KeyBinding::new("=", SettingsIncrease, Some("SettingsWindow")),
+        KeyBinding::new("space", SettingsActivate, Some("SettingsWindow")),
+        KeyBinding::new("enter", SettingsActivate, Some("SettingsWindow")),
+        KeyBinding::new("tab", SettingsNextPane, Some("SettingsWindow")),
+        KeyBinding::new("shift-tab", SettingsPreviousPane, Some("SettingsWindow")),
+        KeyBinding::new("ctrl-tab", SettingsNextPane, Some("SettingsWindow")),
+        KeyBinding::new(
+            "ctrl-shift-tab",
+            SettingsPreviousPane,
+            Some("SettingsWindow"),
+        ),
+        KeyBinding::new("cmd-1", SettingsPane(0), Some("SettingsWindow")),
+        KeyBinding::new("cmd-2", SettingsPane(1), Some("SettingsWindow")),
+        KeyBinding::new("cmd-3", SettingsPane(2), Some("SettingsWindow")),
+        KeyBinding::new("cmd-4", SettingsPane(3), Some("SettingsWindow")),
+        KeyBinding::new("cmd-5", SettingsPane(4), Some("SettingsWindow")),
+        KeyBinding::new("cmd-6", SettingsPane(5), Some("SettingsWindow")),
+        KeyBinding::new("escape", CloseWindow, Some("SettingsWindow")),
+        KeyBinding::new("cmd-w", CloseWindow, Some("SettingsWindow")),
         // Terminal.
         KeyBinding::new("cmd-c", crate::terminal::Copy, Some("Terminal")),
         KeyBinding::new("cmd-v", crate::terminal::Paste, Some("Terminal")),
@@ -169,6 +210,8 @@ pub fn bind_keys(cx: &mut App) {
 pub fn menus() -> Vec<Menu> {
     vec![
         Menu::new("NuFiles").items([
+            MenuItem::action("Settings…", OpenSettings),
+            MenuItem::separator(),
             MenuItem::os_submenu("Services", SystemMenuType::Services),
             MenuItem::separator(),
             MenuItem::action("Hide NuFiles", Hide),

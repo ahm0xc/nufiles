@@ -70,7 +70,7 @@ impl Serialize for OrderedOrders<'_> {
 /// `JSON.stringify(value, null, 2)` plus a trailing newline, written through a
 /// temporary file so a crash never leaves half a file behind. Failures are
 /// ignored: the in-memory value stays, and the next write may succeed.
-fn write_json<T: Serialize + ?Sized>(dir: &Path, name: &str, value: &T) {
+pub(crate) fn write_json<T: Serialize + ?Sized>(dir: &Path, name: &str, value: &T) {
     let Ok(mut text) = serde_json::to_string_pretty(value) else {
         return;
     };
@@ -151,8 +151,16 @@ pub struct Store {
 }
 
 impl Store {
-    /// `~/Library/Application Support/NuFiles`, the Electron app's userData folder.
+    /// `~/Library/Application Support/NuFiles`, the Electron app's userData
+    /// folder, unless `NUFILES_DATA_DIR` points somewhere else (for scripted
+    /// runs that must not touch the real settings).
     pub fn default_dir() -> PathBuf {
+        if let Some(dir) = std::env::var_os("NUFILES_DATA_DIR").map(PathBuf::from)
+            && dir.is_absolute()
+        {
+            return dir;
+        }
+
         dirs::data_dir()
             .or_else(|| dirs::home_dir().map(|home| home.join("Library/Application Support")))
             .unwrap_or_else(|| PathBuf::from("."))

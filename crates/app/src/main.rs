@@ -4,6 +4,8 @@ mod actions;
 mod assets;
 mod dialogs;
 mod platform;
+mod settings;
+mod settings_window;
 #[cfg(feature = "snapshot")]
 mod snapshot;
 mod terminal;
@@ -31,7 +33,6 @@ fn open_window(cx: &mut App) {
     };
 
     let result = cx.open_window(options, |window, cx| {
-        theme::sync(window, cx);
         let workspace = cx.new(|cx| Workspace::new(window, cx));
         cx.new(|cx| gpui_component::Root::new(workspace, window, cx))
     });
@@ -56,9 +57,18 @@ fn main() {
 
     app.run(move |cx: &mut App| {
         gpui_component::init(cx);
+        settings::init(cx);
+        theme::sync(cx);
+        // A changed setting can change the palette; every window redraws with it.
+        cx.observe_global::<settings::AppSettings>(|cx| {
+            theme::sync(cx);
+            cx.refresh_windows();
+        })
+        .detach();
         actions::bind_keys(cx);
         cx.set_menus(actions::menus());
         cx.on_action(|_: &actions::Quit, cx| cx.quit());
+        cx.on_action(|_: &actions::OpenSettings, cx| settings_window::open(cx));
 
         open_window(cx);
 
