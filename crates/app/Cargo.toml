@@ -1,0 +1,46 @@
+[package]
+name = "nufiles"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "nufiles"
+path = "src/main.rs"
+
+[dependencies]
+nufiles-core.workspace = true
+anyhow.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+gpui = { package = "gpui-pre", version = "=0.3.15" }
+gpui-component = "0.12.0"
+gpui-platform = { package = "gpui-pre-platform", version = "=0.3.15", features = ["font-kit"] }
+gpui-kit-assets = "0.12.0"
+rust-embed = "8"
+futures = "0.3"
+parking_lot = "0.12"
+smallvec = "1"
+raw-window-handle = "0.6"
+alacritty_terminal = "0.25.1"
+portable-pty = "0.9"
+dirs = "6"
+log = "0.4"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+block2 = "0.6"
+objc2-foundation = { version = "0.3", features = ["NSArray", "NSData", "NSDictionary", "NSString", "NSURL", "NSGeometry"] }
+objc2-app-kit = { version = "0.3", features = ["NSApplication", "NSEvent", "NSView", "NSResponder", "NSGraphics"] }
+objc2-core-foundation = { version = "0.3", features = ["CFCGTypes"] }
+
+[features]
+# Lets NUFILES_SCRIPT drive the window and save rendered frames as PNG, for
+# checking the UI without screen-recording permission. Never in release builds.
+snapshot = ["gpui/test-support", "gpui-platform/test-support", "dep:image"]
+
+[dependencies.image]
+version = "0.25"
+optional = true
+default-features = false
+features = ["png"]
