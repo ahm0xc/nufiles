@@ -45,26 +45,37 @@ pub(crate) fn fold_diacritics(value: &str) -> String {
     stripped.to_lowercase()
 }
 
-/// One collation element. The variant order is the primary order ICU's root
-/// collation uses: spaces, then punctuation and symbols, then digits, then
-/// letters.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub(crate) enum Unit {
-    Space(char),
-    Punct(char),
-    /// A run of ASCII digits read as a number: compared by length once the
-    /// leading zeros are gone, then digit by digit.
-    Number {
-        len: usize,
-        digits: Box<str>,
-    },
-    Digit(char),
-    Letter(char),
-}
-
 /// What a name compares as when only base letters count
 /// (`sensitivity: "base"`): no case, no accents, `ß` as `ss`.
-pub(crate) type CollationKey = Vec<Unit>;
+///
+/// It is one flat byte string, so comparing two keys is a `memcmp`. Each
+/// collation element is a class byte followed by its payload; the classes are
+/// ordered the way ICU's root collation orders them: spaces, then punctuation
+/// and symbols, then digit runs read as numbers, then lone digits, then letters.
+/// A number stores its length (without leading zeros) before its digits, so a
+/// longer number sorts later, and two of the same length line up digit by digit.
+#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub(crate) struct CollationKey(Vec<u8>);
+
+const SPACE: u8 = 0;
+const PUNCT: u8 = 1;
+const NUMBER: u8 = 2;
+const DIGIT: u8 = 3;
+const LETTER: u8 = 4;
+
+impl CollationKey {
+    fn push_char(&mut self, class: u8, c: char) {
+        self.0.push(class);
+        self.0.extend_from_slice(&u32::from(c).to_be_bytes());
+    }
+
+    fn push_number(&mut self, digits: &[char]) {
+        self.0.push(NUMBER);
+        self.0
+            .extend_from_slice(&(digits.len() as u64).to_be_bytes());
+        self.0.extend(digits.iter().map(|digit| *digit as u8));
+    }
+}
 
 fn push_base_chars(value: &str, out: &mut Vec<char>) {
     if value.is_ascii() {
@@ -99,7 +110,7 @@ pub(crate) fn collation_key(value: &str, numeric: bool) -> CollationKey {
 
     push_base_chars(value, &mut chars);
 
-    let mut key = Vec::with_capacity(chars.len());
+    let mut key = CollationKey(Vec::with_capacity(chars.len() * 5));
     let mut index = 0;
 
     while index < chars.len() {
@@ -112,27 +123,25 @@ pub(crate) fn collation_key(value: &str, numeric: bool) -> CollationKey {
                 index += 1;
             }
 
-            let digits: String = chars[start..index]
+            let run = &chars[start..index];
+            let significant = run
                 .iter()
-                .skip_while(|digit| **digit == '0')
-                .collect();
-
-            key.push(Unit::Number {
-                len: digits.len(),
-                digits: digits.into_boxed_str(),
-            });
+                .position(|digit| *digit != '0')
+                .unwrap_or(run.len());
+            key.push_number(&run[significant..]);
             continue;
         }
 
-        key.push(if c.is_whitespace() {
-            Unit::Space(c)
+        let class = if c.is_whitespace() {
+            SPACE
         } else if c.is_ascii_digit() {
-            Unit::Digit(c)
+            DIGIT
         } else if c.is_alphanumeric() {
-            Unit::Letter(c)
+            LETTER
         } else {
-            Unit::Punct(c)
-        });
+            PUNCT
+        };
+        key.push_char(class, c);
         index += 1;
     }
 
