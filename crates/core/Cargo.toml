@@ -1,0 +1,18 @@
+[package]
+name = "nufiles-core"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+chrono = "0.4"
+dirs = "6"
+libc = "0.2"
+notify = "9"
+unicode-normalization = "0.1"
+
+[dev-dependencies]
+proptest = "1"
+tempfile = "3"
