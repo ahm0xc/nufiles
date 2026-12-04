@@ -32,10 +32,12 @@ pub fn format_size(size_bytes: Option<u64>) -> String {
     }
 
     let rounded = js_round(value * 10.0) / 10.0;
+    // Whole numbers are rounded from the value itself: rounding the one-decimal
+    // reading again turned 10,450 bytes into "11 KB" (10.45 → 10.5 → 11).
     let amount = if rounded < 10.0 {
         format!("{rounded}")
     } else {
-        format!("{}", js_round(rounded))
+        format!("{}", js_round(value))
     };
 
     format!("{amount} {}", SIZE_UNITS[unit])
@@ -207,6 +209,13 @@ mod tests {
                     |(unit, delta)| (unit + (delta as f64 * unit / 1e6).round()).max(0.0) as u64
                 ),
         ]
+    }
+
+    #[test]
+    fn whole_numbers_are_rounded_once() {
+        assert_eq!(format_size(Some(10_450)), "10 KB");
+        assert_eq!(format_size(Some(10_500)), "11 KB");
+        assert_eq!(format_size(Some(9_950)), "10 KB");
     }
 
     proptest! {
