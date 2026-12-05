@@ -1,7 +1,10 @@
 # Builds NuFiles.app, signs the update zip and publishes a GitHub release.
 #
-# Runs when a `v*` tag is pushed (`./scripts/release.sh 0.1.2` makes and pushes
-# one), or by hand from the Actions tab for a tag that already exists.
+# Started by `./scripts/release.sh 0.1.2`, which pushes the tag and then runs
+# this workflow on main for it; or by hand from the Actions tab for a tag that
+# already exists. It runs on main rather than on the tag because GitHub scopes
+# caches to the ref: runs on main share one Rust cache, while every new tag
+# would start from an empty one.
 #
 # Release notes come from, in order: the body of a release that already
 # exists for the tag, the annotated tag's message, or GitHub's generated
@@ -13,8 +16,6 @@
 name: Release
 
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
     inputs:
       tag:
@@ -25,7 +26,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  group: release-${{ github.event.inputs.tag }}
   cancel-in-progress: false
 
 jobs:
@@ -33,7 +34,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 60
     env:
-      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      TAG: ${{ github.event.inputs.tag }}
       GH_TOKEN: ${{ github.token }}
       NUFILES_UPDATE_KEY: ${{ secrets.NUFILES_UPDATE_KEY }}
     steps:
@@ -67,9 +68,15 @@ jobs:
         run: rustup toolchain install
 
       - uses: Swatinem/rust-cache@v2
+        with:
+          # One cache for every release; the workspace's own version changes each time.
+          shared-key: release
 
-      - name: Test
-        run: cargo test --workspace
+      # The full suite already ran in the pre-push hook. Building the app in
+      # debug just to test it again doubled the run, so only the core logic
+      # (which includes the update signing and version checks) runs here.
+      - name: Test the core
+        run: cargo test -p nufiles-core
 
       - name: Build NuFiles.app
         run: ./scripts/bundle-macos.sh

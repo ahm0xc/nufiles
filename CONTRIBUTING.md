@@ -201,8 +201,10 @@ are published as `.dmg` and `.zip` files on the
 ```
 
 The script bumps the version in `Cargo.toml`, commits, makes an annotated `v0.1.2` tag holding
-the notes, and pushes. The tag starts `.github/workflows/release.yml`, which tests, builds the
-app, and publishes the dmg, the zip and `latest.json`. A version with a suffix (`0.2.0-beta.1`)
+the notes, pushes, and starts `.github/workflows/release.yml` on main for that tag. The workflow
+runs the core tests, builds the app, and publishes the dmg, the zip and `latest.json`. It runs on
+main, not on the tag, so every release shares one Rust cache. To rerun a release, start the
+workflow from the Actions tab and give it the tag. A version with a suffix (`0.2.0-beta.1`)
 becomes a prerelease, which installed copies do not update to.
 
 `latest.json` is what the app's updater reads. It carries the notes, and the zip's size,

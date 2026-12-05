@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Cuts a release: bumps the version, commits, tags and pushes. The push of the
-# tag starts .github/workflows/release.yml, which builds, signs and publishes.
+# Cuts a release: bumps the version, commits, tags, pushes, and starts
+# .github/workflows/release.yml, which builds, signs and publishes. Needs `gh`.
 #
 #   ./scripts/release.sh 0.1.2                 # notes typed in $EDITOR
 #   ./scripts/release.sh 0.1.2 notes.md        # notes from a file
@@ -65,4 +65,5 @@ else
 fi
 
 git push --atomic origin "$branch" "$tag"
-echo "Pushed $tag. Watch it build: gh run watch \$(gh run list --workflow release.yml -L 1 --json databaseId --jq '.[0].databaseId')"
+gh workflow run release.yml --ref main -f tag="$tag"
+echo "Pushed $tag and started the release. Watch it: gh run watch \$(gh run list --workflow release.yml -L 1 --json databaseId --jq '.[0].databaseId')"
