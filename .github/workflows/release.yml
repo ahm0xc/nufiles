@@ -1,0 +1,144 @@
+# Builds NuFiles.app, signs the update zip and publishes a GitHub release.
+#
+# Runs when a `v*` tag is pushed (`./scripts/release.sh 0.1.2` makes and pushes
+# one), or by hand from the Actions tab for a tag that already exists.
+#
+# Release notes come from, in order: the body of a release that already
+# exists for the tag, the annotated tag's message, or GitHub's generated
+# notes. The same notes go into `latest.json`, which the app's updater reads.
+#
+# Needs the repository secret NUFILES_UPDATE_KEY: the secret half of the key
+# whose public half is UPDATE_PUBLIC_KEY in crates/core/src/update.rs.
+
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to release, e.g. v0.1.2"
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+      NUFILES_UPDATE_KEY: ${{ secrets.NUFILES_UPDATE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+          fetch-depth: 0
+
+      - name: Check the tag and the signing key
+        run: |
+          git fetch --force --tags origin
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          if [ "v$version" != "$TAG" ]; then
+            echo "::error::Tag $TAG does not match the version in Cargo.toml ($version)"
+            exit 1
+          fi
+          if [ -z "$NUFILES_UPDATE_KEY" ]; then
+            echo "::error::The NUFILES_UPDATE_KEY secret is not set"
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          case "$version" in
+            *-*) echo "PRERELEASE=1" >> "$GITHUB_ENV" ;;
+            *) echo "PRERELEASE=" >> "$GITHUB_ENV" ;;
+          esac
+
+      - name: Install the Metal toolchain
+        run: xcrun metal --version >/dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain
+
+      - name: Install Rust
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Test
+        run: cargo test --workspace
+
+      - name: Build NuFiles.app
+        run: ./scripts/bundle-macos.sh
+
+      - name: Package
+        run: |
+          mkdir -p dist
+          app=target/release/bundle/NuFiles.app
+          # ditto keeps the bundle's symlinks and signature; the updater unpacks with it too.
+          ditto -c -k --keepParent "$app" "dist/NuFiles-$VERSION.zip"
+
+          staging="$(mktemp -d)"
+          cp -R "$app" "$staging/"
+          ln -s /Applications "$staging/Applications"
+          hdiutil create -volname NuFiles -srcfolder "$staging" -ov -format UDZO \
+            "dist/NuFiles-$VERSION.dmg"
+
+      - name: Write the release notes
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release view "$TAG" --json body --jq .body > notes.md
+            echo "EXISTING=1" >> "$GITHUB_ENV"
+          elif [ "$(git cat-file -t "$TAG")" = "tag" ] && \
+               [ -n "$(git tag -l --format='%(contents:body)' "$TAG")$(git tag -l --format='%(contents:subject)' "$TAG")" ]; then
+            git tag -l --format='%(contents)' "$TAG" | sed '/-----BEGIN PGP SIGNATURE-----/,$d' > notes.md
+          else
+            gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
+              -f tag_name="$TAG" --jq .body > notes.md
+          fi
+          # Drop the install boilerplate this workflow adds, if the notes came from an earlier run.
+          sed -i '' '/^<!-- install -->$/,$d' notes.md
+
+          {
+            cat notes.md
+            echo
+            echo "<!-- install -->"
+            echo "**Install:** open the dmg and drag NuFiles to Applications, or unzip the zip. NuFiles $VERSION and later update themselves."
+            echo
+            echo "**Note:** this build is ad-hoc signed and not notarized. On first launch, right-click the app and choose Open, or run \`xattr -dr com.apple.quarantine /Applications/NuFiles.app\`."
+          } > body.md
+
+      - name: Sign the update and write latest.json
+        run: |
+          cargo run --quiet -p nufiles-release -- manifest \
+            --version "$VERSION" \
+            --zip "dist/NuFiles-$VERSION.zip" \
+            --url "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/NuFiles-$VERSION.zip" \
+            --release-url "https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG" \
+            --arch aarch64 \
+            --notes-file notes.md \
+            --out dist/latest.json
+          cargo run --quiet -p nufiles-release -- verify \
+            --manifest dist/latest.json --zip "dist/NuFiles-$VERSION.zip" --arch aarch64
+
+      - name: Publish
+        run: |
+          files=("dist/NuFiles-$VERSION.dmg" "dist/NuFiles-$VERSION.zip" "dist/latest.json")
+          if [ -n "${EXISTING:-}" ]; then
+            gh release upload "$TAG" "${files[@]}" --clobber
+            gh release edit "$TAG" --notes-file body.md
+          else
+            flags=()
+            [ -n "$PRERELEASE" ] && flags+=(--prerelease)
+            # Draft first, so the release (and its latest.json) appears all at once.
+            gh release create "$TAG" "${files[@]}" \
+              --verify-tag --draft --title "NuFiles $VERSION" --notes-file body.md "${flags[@]}"
+            if [ -n "$PRERELEASE" ]; then
+              gh release edit "$TAG" --draft=false
+            else
+              gh release edit "$TAG" --draft=false --latest
+            fi
+          fi

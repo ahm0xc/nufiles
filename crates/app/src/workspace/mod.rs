@@ -26,6 +26,7 @@ use nufiles_core::{
 use crate::actions::*;
 use crate::dialogs::go_to_path::{GoToPath, GoToPathEvent};
 use crate::dialogs::search::{SearchEvent, SearchPalette};
+use crate::dialogs::update::{UpdateDialog, UpdateDialogEvent};
 use crate::platform::{self, quick_look};
 use crate::settings::{self, AppSettings};
 use crate::terminal::{TerminalEvent, TerminalPanel};
@@ -67,6 +68,7 @@ pub enum Overlay {
     Search(Entity<SearchPalette>),
     GoToPath(Entity<GoToPath>),
     Shortcuts,
+    Update(Entity<UpdateDialog>),
 }
 
 pub(crate) struct RenameState {
@@ -126,6 +128,8 @@ pub struct Workspace {
     _locations_watcher: Option<(DirectoryWatcher, Task<()>)>,
     _quick_look_events: Option<Task<()>>,
     overlay_subscription: Option<Subscription>,
+    /// The last update prompt this window has seen, from [`crate::updater`].
+    update_prompt: u64,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -152,6 +156,8 @@ impl Workspace {
             cx.notify();
         }));
         subscriptions.push(cx.observe_global::<AppSettings>(Self::apply_settings));
+        subscriptions
+            .push(cx.observe_global_in::<crate::updater::Updater>(window, Self::follow_updater));
         // A type-ahead search that spans a focus change would resume somewhere unexpected.
         subscriptions
             .push(cx.observe_window_activation(window, |this, _, _| this.type_ahead = None));
@@ -204,6 +210,7 @@ impl Workspace {
             _locations_watcher: None,
             _quick_look_events: None,
             overlay_subscription: None,
+            update_prompt: crate::updater::get(cx).prompt(),
             _subscriptions: subscriptions,
         };
 
@@ -1447,6 +1454,41 @@ impl Workspace {
                 }),
             );
         self.overlay = Overlay::GoToPath(dialog);
+        cx.notify();
+    }
+
+    /// Redraws the footer as an update moves along, and puts the update
+    /// dialog up when the updater asks; only the first window does.
+    fn follow_updater(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let prompt = crate::updater::get(cx).prompt();
+        if prompt != self.update_prompt {
+            self.update_prompt = prompt;
+            let first = OpenWorkspaces::first(cx)
+                .is_some_and(|workspace| workspace.entity_id() == cx.entity_id());
+            let busy = self.is_renaming()
+                || self.permission_dialog().is_some()
+                || (self.dialog_open() && !matches!(self.overlay, Overlay::Update(_)));
+            if first && !busy {
+                self.open_update_dialog(window, cx);
+            }
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn open_update_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Overlay::Update(dialog) = &self.overlay {
+            let focus = dialog.focus_handle(cx);
+            window.focus(&focus, cx);
+            return;
+        }
+        let dialog = cx.new(|cx| UpdateDialog::new(window, cx));
+        self.overlay_subscription =
+            Some(
+                cx.subscribe_in(&dialog, window, |this, _, event, window, cx| match event {
+                    UpdateDialogEvent::Close => this.close_overlay(window, cx),
+                }),
+            );
+        self.overlay = Overlay::Update(dialog);
         cx.notify();
     }
 

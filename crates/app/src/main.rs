@@ -10,6 +10,7 @@ mod settings_window;
 mod snapshot;
 mod terminal;
 mod theme;
+mod updater;
 mod workspace;
 
 use gpui::{
@@ -69,6 +70,8 @@ fn main() {
         cx.set_menus(actions::menus());
         cx.on_action(|_: &actions::Quit, cx| cx.quit());
         cx.on_action(|_: &actions::OpenSettings, cx| settings_window::open(cx));
+        cx.on_action(|_: &actions::CheckForUpdates, cx| updater::check_now(cx));
+        updater::init(cx);
 
         open_window(cx);
 

@@ -193,6 +193,30 @@ If something is unclear, ask.
 are published as `.dmg` and `.zip` files on the
 [Releases page](https://github.com/ahm0xc/nufiles/releases). Only maintainers publish them.
 
+### Publishing (maintainers)
+
+```sh
+./scripts/release.sh 0.1.2            # write the notes in $EDITOR
+./scripts/release.sh 0.1.2 notes.md   # or take them from a file
+```
+
+The script bumps the version in `Cargo.toml`, commits, makes an annotated `v0.1.2` tag holding
+the notes, and pushes. The tag starts `.github/workflows/release.yml`, which tests, builds the
+app, and publishes the dmg, the zip and `latest.json`. A version with a suffix (`0.2.0-beta.1`)
+becomes a prerelease, which installed copies do not update to.
+
+`latest.json` is what the app's updater reads. It carries the notes, and the zip's size,
+SHA-256 and an ed25519 signature. The app refuses a zip whose signature does not match
+`UPDATE_PUBLIC_KEY` in `crates/core/src/update.rs`. The workflow signs with the
+`NUFILES_UPDATE_KEY` repository secret. **If that key is lost, installed copies can no longer
+update themselves.** Their users would have to download the next release by hand. To start
+over, run `cargo run -p nufiles-release -- keygen`, put the new public key in `update.rs` and
+the secret in the repository secret.
+
+To try the update flow locally, point a bundled copy at a local manifest:
+`NUFILES_UPDATE_FEED=/path/to/latest.json`, whose asset `url` can be a plain path.
+`NUFILES_FAKE_VERSION=0.0.1` makes a build think it is older than the latest real release.
+
 ## Benchmarks
 
 If your change touches listing, sorting or search, check that it did not get slower. The

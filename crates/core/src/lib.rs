@@ -28,6 +28,7 @@ mod terminal;
 mod text;
 mod type_ahead;
 mod undo;
+mod update;
 mod watcher;
 
 pub use browser::{
@@ -79,6 +80,11 @@ pub use type_ahead::{
     type_ahead_append, type_ahead_backspace,
 };
 pub use undo::UndoOutcome;
+pub use update::{
+    CHECK_INTERVAL_SECS, Manifest, RELEASES_URL, UPDATE_FEED_URL, UPDATE_PUBLIC_KEY, UpdateAsset,
+    UpdateKind, UpdateRecord, generate_secret_key, is_newer, parse_version, plain_notes,
+    public_key_for, sha256_hex, sign, verify_download, verify_signature,
+};
 pub use watcher::{DirectoryWatcher, watch_volumes};
 
 #[cfg(test)]

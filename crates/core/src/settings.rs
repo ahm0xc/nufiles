@@ -179,6 +179,10 @@ pub struct Settings {
     pub terminal_font_size: u8,
     pub terminal_cursor: CursorShape,
     pub terminal_on_launch: bool,
+    /// Look for a new release at launch and every few hours.
+    pub check_for_updates: bool,
+    /// Fetch a new release in the background, so it is ready to install.
+    pub download_updates: bool,
 }
 
 impl Default for Settings {
@@ -196,6 +200,8 @@ impl Default for Settings {
             terminal_font_size: 12,
             terminal_cursor: CursorShape::Block,
             terminal_on_launch: false,
+            check_for_updates: true,
+            download_updates: true,
         }
     }
 }
@@ -232,6 +238,9 @@ impl Settings {
             terminal_cursor: field(value, "terminal_cursor").unwrap_or(defaults.terminal_cursor),
             terminal_on_launch: field(value, "terminal_on_launch")
                 .unwrap_or(defaults.terminal_on_launch),
+            check_for_updates: field(value, "check_for_updates")
+                .unwrap_or(defaults.check_for_updates),
+            download_updates: field(value, "download_updates").unwrap_or(defaults.download_updates),
         }
     }
 
@@ -309,6 +318,8 @@ mod tests {
             terminal_font_size: 15,
             terminal_cursor: CursorShape::Bar,
             terminal_on_launch: true,
+            check_for_updates: false,
+            download_updates: false,
         };
 
         settings.save(dir.path());

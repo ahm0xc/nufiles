@@ -1,0 +1,16 @@
+[package]
+name = "nufiles-release"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+# Release-time tooling: signs update zips and writes the `latest.json` the
+# app's updater reads. Run by `.github/workflows/release.yml`.
+
+[[bin]]
+name = "nufiles-release"
+path = "src/main.rs"
+
+[dependencies]
+nufiles-core.workspace = true
+serde_json.workspace = true

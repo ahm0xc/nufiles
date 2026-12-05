@@ -15,6 +15,7 @@ actions!(
         Minimize,
         Zoom,
         OpenSettings,
+        CheckForUpdates,
         CloseWindow,
         // Workspace.
         Search,
@@ -57,6 +58,8 @@ actions!(
         DialogConfirmAlternate,
         DialogComplete,
         DialogClose,
+        // The update dialog.
+        SkipUpdate,
         // Settings window.
         SettingsUp,
         SettingsDown,
@@ -175,6 +178,10 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("up", DialogUp, Some("Dialog")),
         KeyBinding::new("down", DialogDown, Some("Dialog")),
         KeyBinding::new("enter", DialogConfirm, Some("Dialog")),
+        // The update dialog has no input, so it owns plain letters.
+        KeyBinding::new("enter", DialogConfirm, Some("UpdateDialog")),
+        KeyBinding::new("escape", DialogClose, Some("UpdateDialog")),
+        KeyBinding::new("s", SkipUpdate, Some("UpdateDialog")),
         // Settings window.
         KeyBinding::new("up", SettingsUp, Some("SettingsWindow")),
         KeyBinding::new("down", SettingsDown, Some("SettingsWindow")),
@@ -211,6 +218,7 @@ pub fn menus() -> Vec<Menu> {
     vec![
         Menu::new("NuFiles").items([
             MenuItem::action("Settings…", OpenSettings),
+            MenuItem::action("Check for Updates…", CheckForUpdates),
             MenuItem::separator(),
             MenuItem::os_submenu("Services", SystemMenuType::Services),
             MenuItem::separator(),

@@ -31,6 +31,10 @@ the app and choose **Open**, or run:
 xattr -dr com.apple.quarantine /Applications/NuFiles.app
 ```
 
+From 0.1.2 on, NuFiles updates itself. It checks GitHub Releases at launch and every six hours,
+downloads a new version in the background, and installs it when you relaunch or quit. Use
+**NuFiles → Check for Updates…** to check right away. You can turn this off in Settings → About.
+
 Requires macOS 12 or later.
 
 ## Contributing

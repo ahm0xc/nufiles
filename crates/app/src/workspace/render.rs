@@ -48,6 +48,28 @@ impl Render for FavoriteDrag {
     }
 }
 
+/// The footer's note about a new release, and whether it is ready to install.
+fn update_label(cx: &App) -> Option<(SharedString, bool)> {
+    use crate::updater::Status;
+
+    let updater = crate::updater::get(cx);
+    let status = updater.status();
+    let version = &status.manifest()?.version;
+    Some(match status {
+        Status::Available(_) => (format!("Update {version} available").into(), false),
+        Status::Downloading { .. } => (
+            format!("Downloading {version} · {}%", status.percent().unwrap_or(0)).into(),
+            false,
+        ),
+        Status::Ready { .. } if updater.install_blocker().is_none() => {
+            (format!("Relaunch to update to {version}").into(), true)
+        }
+        Status::Ready { .. } => (format!("Update {version} available").into(), false),
+        Status::Installing(_) => ("Installing update…".into(), true),
+        _ => return None,
+    })
+}
+
 fn column_width(key: ColumnKey) -> Option<Pixels> {
     match key {
         ColumnKey::Name => None,
@@ -1089,6 +1111,7 @@ impl Workspace {
         };
         let path = nufiles_core::display_path(&self.current_path(), Some(&self.home));
         let loading = matches!(self.state, BrowserState::Loading { .. });
+        let update = update_label(cx);
 
         div()
             .h(px(36.))
@@ -1132,6 +1155,41 @@ impl Workspace {
             )
             .when(loading, |footer| {
                 footer.child(div().flex_shrink_0().child("Loading…"))
+            })
+            .when_some(update, |footer, (label, ready)| {
+                footer.child(
+                    div()
+                        .id("footer-update")
+                        .flex_shrink_0()
+                        .h(px(22.))
+                        .px_2()
+                        .flex()
+                        .items_center()
+                        .gap(px(5.))
+                        .rounded_md()
+                        .font_family(crate::theme::UI_FONT)
+                        .text_color(palette.primary)
+                        .when(ready, |pill| {
+                            pill.bg(palette.primary)
+                                .text_color(palette.primary_foreground)
+                        })
+                        .hover(|style| style.opacity(0.85))
+                        .cursor_pointer()
+                        .child(
+                            svg()
+                                .path(glyph("download"))
+                                .size(px(12.))
+                                .text_color(if ready {
+                                    palette.primary_foreground
+                                } else {
+                                    palette.primary
+                                }),
+                        )
+                        .child(label)
+                        .on_click(
+                            cx.listener(|this, _, window, cx| this.open_update_dialog(window, cx)),
+                        ),
+                )
             })
     }
 
@@ -1364,6 +1422,11 @@ impl Render for Workspace {
             Overlay::Shortcuts => Some(crate::dialogs::frame(
                 crate::dialogs::shortcuts::render(&palette).into_any_element(),
                 640.,
+                cx,
+            )),
+            Overlay::Update(dialog) => Some(crate::dialogs::frame(
+                dialog.clone().into_any_element(),
+                520.,
                 cx,
             )),
         };

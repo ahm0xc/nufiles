@@ -3,6 +3,7 @@
 pub mod go_to_path;
 pub mod search;
 pub mod shortcuts;
+pub mod update;
 
 use gpui::{
     AnyElement, App, InteractiveElement, IntoElement, MouseButton, ParentElement, Styled, div, px,

@@ -26,6 +26,7 @@ A native Rust app drawn with [GPUI](https://gpui.rs) (`gpui-pre` + `gpui-compone
 - `cargo test --workspace` — all tests.
 - `cargo clippy --workspace --all-targets -- -D warnings` and `cargo fmt --all` — lint and format.
 - `./scripts/bundle-macos.sh` — release `NuFiles.app` in `target/release/bundle/`.
+- `./scripts/release.sh 0.1.2` — bump, tag and push; `.github/workflows/release.yml` builds, signs and publishes the release (see CONTRIBUTING.md → Publishing).
 - `cargo run -p nufiles --features snapshot` with `NUFILES_SCRIPT` — drive the UI from a script and save frames (see `crates/app/src/snapshot.rs`).
 
 Requires Rust 1.100 (pinned in `rust-toolchain.toml`) and Xcode's Metal toolchain (`xcodebuild -downloadComponent MetalToolchain`).

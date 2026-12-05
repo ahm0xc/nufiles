@@ -153,6 +153,9 @@ enum Item {
     FontSize,
     Cursor,
     TerminalOnLaunch,
+    CheckForUpdates,
+    DownloadUpdates,
+    CheckNow,
     RevealData,
     ResetAll,
 }
@@ -205,7 +208,13 @@ fn sections(pane: Pane, settings: &Settings) -> Vec<Section> {
             section("Behavior", vec![Item::TerminalOnLaunch]),
         ],
         Pane::Shortcuts => Vec::new(),
-        Pane::About => vec![section("Data", vec![Item::RevealData, Item::ResetAll])],
+        Pane::About => vec![
+            section(
+                "Updates",
+                vec![Item::CheckForUpdates, Item::DownloadUpdates, Item::CheckNow],
+            ),
+            section("Data", vec![Item::RevealData, Item::ResetAll]),
+        ],
     }
 }
 
@@ -224,6 +233,48 @@ enum Control {
     Swatches(Accent),
     Stepper(u8),
     Button(&'static str),
+}
+
+/// The "Version" row's button: what pressing it would do now.
+fn update_button(cx: &App) -> &'static str {
+    use crate::updater::Status;
+    let updater = crate::updater::get(cx);
+    match updater.status() {
+        Status::Checking => "Checking…",
+        Status::Ready { .. } if updater.install_blocker().is_none() => "Relaunch to Update",
+        Status::Available(_) | Status::Downloading { .. } | Status::Ready { .. } => "Show Update",
+        _ => "Check Now",
+    }
+}
+
+fn update_description(cx: &App) -> SharedString {
+    use crate::updater::Status;
+    let updater = crate::updater::get(cx);
+    let current = updater.current_version();
+    match updater.status() {
+        Status::Checking => format!("NuFiles {current} · checking…").into(),
+        Status::UpToDate => format!("NuFiles {current} · up to date").into(),
+        Status::Failed(error) => format!("NuFiles {current} · {error}").into(),
+        Status::Available(manifest) => {
+            format!("NuFiles {current} · {} is available", manifest.version).into()
+        }
+        Status::Downloading { manifest, .. } => format!(
+            "NuFiles {current} · downloading {} ({}%)",
+            manifest.version,
+            updater.status().percent().unwrap_or(0)
+        )
+        .into(),
+        Status::Ready { manifest, .. } | Status::Installing(manifest) => format!(
+            "NuFiles {current} · {} is ready to install",
+            manifest.version
+        )
+        .into(),
+        Status::Idle => format!(
+            "NuFiles {current} · {}",
+            crate::updater::describe_last_check(updater.last_check()).to_lowercase()
+        )
+        .into(),
+    }
 }
 
 fn index_of<T: PartialEq>(all: &[T], value: &T) -> usize {
@@ -292,6 +343,7 @@ impl SettingsWindow {
                 this.clamp_selection(cx);
                 cx.notify();
             }),
+            cx.observe_global::<crate::updater::Updater>(|_, cx| cx.notify()),
             cx.observe_window_appearance(window, |_, _, cx| {
                 crate::theme::sync(cx);
                 cx.notify();
@@ -482,6 +534,9 @@ impl SettingsWindow {
                 index_of(&CursorShape::ALL, &settings.terminal_cursor),
             ),
             Item::TerminalOnLaunch => Control::Switch(settings.terminal_on_launch),
+            Item::CheckForUpdates => Control::Switch(settings.check_for_updates),
+            Item::DownloadUpdates => Control::Switch(settings.download_updates),
+            Item::CheckNow => Control::Button(update_button(cx)),
             Item::RevealData => Control::Button("Reveal in Finder"),
             Item::ResetAll => Control::Button(if self.reset_armed {
                 "Press again to reset"
@@ -506,6 +561,9 @@ impl SettingsWindow {
             Item::FontSize => "Font size",
             Item::Cursor => "Cursor",
             Item::TerminalOnLaunch => "Open with every window",
+            Item::CheckForUpdates => "Check for updates automatically",
+            Item::DownloadUpdates => "Download updates in the background",
+            Item::CheckNow => "Version",
             Item::RevealData => "Settings folder",
             Item::ResetAll => "Reset all settings",
         }
@@ -543,6 +601,11 @@ impl SettingsWindow {
             Item::FontSize => "Menlo, in points".into(),
             Item::Cursor => "How the cursor looks while the shell has focus".into(),
             Item::TerminalOnLaunch => "Start each window with the terminal showing".into(),
+            Item::CheckForUpdates => "At launch and every six hours, from GitHub Releases".into(),
+            Item::DownloadUpdates => {
+                "So an update is ready to install the next time you relaunch or quit".into()
+            }
+            Item::CheckNow => update_description(cx),
             Item::RevealData => short_path(&settings::dir(cx)).into(),
             Item::ResetAll => {
                 "Every setting and column back to its default, except favorites".into()
@@ -626,6 +689,12 @@ impl SettingsWindow {
             Item::TerminalOnLaunch => {
                 settings::update(cx, |settings| settings.terminal_on_launch = on)
             }
+            Item::CheckForUpdates => {
+                settings::update(cx, |settings| settings.check_for_updates = on)
+            }
+            Item::DownloadUpdates => {
+                settings::update(cx, |settings| settings.download_updates = on)
+            }
             Item::Column(key) => {
                 let columns = self.columns(cx);
                 if columns.get(key) != on {
@@ -640,6 +709,14 @@ impl SettingsWindow {
         match item {
             Item::StartFolder => self.choose_start_folder(cx),
             Item::RestoreFavorites => self.restore_favorites(cx),
+            Item::CheckNow => match crate::updater::get(cx).status() {
+                crate::updater::Status::Ready { .. }
+                    if crate::updater::get(cx).install_blocker().is_none() =>
+                {
+                    crate::updater::install(cx)
+                }
+                _ => crate::updater::check_now(cx),
+            },
             Item::RevealData => {
                 let dir = settings::dir(cx);
                 let _ = std::fs::create_dir_all(&dir);
@@ -695,6 +772,8 @@ impl SettingsWindow {
             | Item::Thumbnails
             | Item::ShowHidden
             | Item::TerminalOnLaunch
+            | Item::CheckForUpdates
+            | Item::DownloadUpdates
             | Item::Column(_) => self.set_switch(item, delta > 0, cx),
             _ => {}
         }

@@ -26,6 +26,8 @@ alacritty_terminal = "0.25.1"
 portable-pty = "0.9"
 dirs = "6"
 log = "0.4"
+libc = "0.2"
+ureq = "3"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
@@ -38,6 +40,9 @@ objc2-core-foundation = { version = "0.3", features = ["CFCGTypes"] }
 # Lets NUFILES_SCRIPT drive the window and save rendered frames as PNG, for
 # checking the UI without screen-recording permission. Never in release builds.
 snapshot = ["gpui/test-support", "gpui-platform/test-support", "dep:image"]
+
+[dev-dependencies]
+tempfile = "3"
 
 [dependencies.image]
 version = "0.25"
