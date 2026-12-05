@@ -28,8 +28,8 @@ pub const GROUPS: &[Group] = &[
         title: "Files",
         shortcuts: &[
             (&["Space"], "Quick Look"),
-            (&["Return"], "Rename"),
-            (&["⌘O"], "Open"),
+            (&["Return", "⌘O"], "Open"),
+            (&["F2"], "Rename"),
             (&["⌘↵"], "Actions menu"),
             (&["⌘C"], "Copy"),
             (&["⌘X"], "Cut"),

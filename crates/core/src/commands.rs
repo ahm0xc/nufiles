@@ -95,7 +95,7 @@ pub const ENTRY_COMMAND_GROUPS: &[&[CommandDefinition<FileCommandId>]] = &[
         command(FileCommandId::Duplicate, "Duplicate", None),
         // No accelerator: a native menu treats every accelerator as a key
         // equivalent while it is open, so "Enter" here would fire Rename instead
-        // of choosing the highlighted item. Enter already renames in the list.
+        // of choosing the highlighted item. F2 renames in the list.
         command(FileCommandId::Rename, "Rename", None),
     ],
     &[command(FileCommandId::CopyPath, "Copy Path", None)],

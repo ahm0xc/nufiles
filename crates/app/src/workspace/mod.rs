@@ -1674,6 +1674,19 @@ impl Workspace {
                 }
             }))
             .on_action(cx.listener(|this, _: &OpenSelection, window, cx| {
+                this.clear_type_ahead();
+                if this.quick_look_open {
+                    this.toggle_quick_look(cx);
+                    return;
+                }
+                if this.is_browsing()
+                    && let Some(selection) = this.selection()
+                    && selection.paths.len() == 1
+                    && selection.active.as_deref() == Some(Path::new(PARENT_ROW))
+                {
+                    this.go_up(cx);
+                    return;
+                }
                 if this.file_shortcuts_active()
                     && let Some(target) = this.selection_target()
                 {
@@ -1759,20 +1772,18 @@ impl Workspace {
             .on_action(cx.listener(|this, _: &Rename, window, cx| {
                 this.clear_type_ahead();
                 if this.quick_look_open {
-                    this.toggle_quick_look(cx);
                     return;
                 }
                 let Some(selection) = this.selection() else {
                     return;
                 };
-                if !this.is_browsing() || selection.paths.len() != 1 {
+                if !this.is_browsing()
+                    || selection.paths.len() != 1
+                    || selection.active.as_deref() == Some(Path::new(PARENT_ROW))
+                {
                     return;
                 }
-                if selection.active.as_deref() == Some(Path::new(PARENT_ROW)) {
-                    this.go_up(cx);
-                } else {
-                    this.start_rename(window, cx);
-                }
+                this.start_rename(window, cx);
             }))
             .on_action(cx.listener(|this, _: &Cancel, _, cx| {
                 if this.permission_dialog().is_some() {
