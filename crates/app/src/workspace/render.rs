@@ -161,6 +161,11 @@ impl Workspace {
         let active = self.current_path();
         let disabled = self.is_renaming();
         let favorites = self.store.favorites().to_vec();
+        // The indicator belongs to a drag in progress; one that ended without
+        // dropping here (or was cancelled) must not linger into the next.
+        if !cx.has_active_drag() {
+            self.favorite_drop = None;
+        }
         let drop = self.favorite_drop;
         let count = favorites.len();
 
@@ -284,12 +289,26 @@ impl Workspace {
                     .id("favorites-end")
                     .h_2()
                     .flex_shrink_0()
-                    .on_drag_move::<ExternalPaths>(
-                        cx.listener(move |this, _, _, cx| this.set_favorite_drop(Some(count), cx)),
-                    )
-                    .on_drag_move::<FavoriteDrag>(
-                        cx.listener(move |this, _, _, cx| this.set_favorite_drop(Some(count), cx)),
-                    ),
+                    .on_drag_move::<ExternalPaths>(cx.listener(
+                        move |this, event: &gpui::DragMoveEvent<ExternalPaths>, _, cx| {
+                            this.update_favorite_drop_end(
+                                count,
+                                event.bounds,
+                                event.event.position,
+                                cx,
+                            );
+                        },
+                    ))
+                    .on_drag_move::<FavoriteDrag>(cx.listener(
+                        move |this, event: &gpui::DragMoveEvent<FavoriteDrag>, _, cx| {
+                            this.update_favorite_drop_end(
+                                count,
+                                event.bounds,
+                                event.event.position,
+                                cx,
+                            );
+                        },
+                    )),
             )
             .on_drop(cx.listener(|this, drag: &FavoriteDrag, _, cx| {
                 let index = this.favorite_drop.take().unwrap_or(usize::MAX);
@@ -420,6 +439,20 @@ impl Workspace {
             index + 1
         };
         self.set_favorite_drop(Some(slot), cx);
+    }
+
+    /// The strip under the last row: hovering it drops after the final favorite.
+    /// A drag-move listener fires wherever the pointer is, so it has to check.
+    fn update_favorite_drop_end(
+        &mut self,
+        count: usize,
+        bounds: gpui::Bounds<Pixels>,
+        position: gpui::Point<Pixels>,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.is_renaming() && bounds.contains(&position) {
+            self.set_favorite_drop(Some(count), cx);
+        }
     }
 
     fn set_favorite_drop(&mut self, slot: Option<usize>, cx: &mut Context<Self>) {
